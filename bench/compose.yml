@@ -1,0 +1,76 @@
+# 측정 전용 인프라. 로컬 실행용(docker-compose.yml)과 이름, 포트, 볼륨이 겹치지 않는다.
+# fsync 등 내구성 설정은 기본값(켜짐)이다. 자원 상한은 모든 조건에서 같고 합이 Docker의 CPU 5개를 넘지 않는다.
+# 프로젝트 이름은 run.py가 저장소 경로의 해시로 정해 -p로 준다. 컨테이너, 볼륨, 네트워크 이름이 저장소마다 다르다.
+# BENCH_REPO는 볼륨의 출처 라벨이다. 라벨이 없거나 다른 볼륨은 지우지 않는다.
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    cpus: 2.0
+    mem_limit: 1536m
+    ports:
+      - "127.0.0.1:15433:5432"
+    environment:
+      POSTGRES_DB: adlab
+      POSTGRES_USER: adlab
+      # 측정 전용 값이다
+      POSTGRES_PASSWORD: adlab
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "adlab", "-d", "adlab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.4.0
+    hostname: kafka
+    cpus: 2.0
+    mem_limit: 2048m
+    ports:
+      - "127.0.0.1:19093:19093"
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms1g -Xmx1g"
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: CONTROLLER://:29093,PLAINTEXT_HOST://:19093,PLAINTEXT://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT_HOST://127.0.0.1:19093,PLAINTEXT://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  mock-dsp:
+    build: ../mock-dsp
+    cpus: 1.0
+    mem_limit: 768m
+    ports:
+      - "127.0.0.1:18093:8093"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8093/mock-dsp/v1/stats"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+    labels:
+      com.adlab.bench.repo: "${BENCH_REPO:?}"
+  kafka-data:
+    labels:
+      com.adlab.bench.repo: "${BENCH_REPO:?}"
