@@ -1,0 +1,18 @@
+# 테스트에서만 쓰는 값이다. 운영 비밀값은 여기에 두지 않는다.
+adlab:
+  clients:
+    player: test-player-token
+  token:
+    active-key-id: k1
+    keys:
+      k1: test-signing-key-1-0123456789abcdef0123456789
+      k2: test-signing-key-2-0123456789abcdef0123456789
+  serving:
+    # 기능 테스트가 시간 예산 때문에 흔들리지 않게 넉넉히 둔다
+    budget: 5s
+
+spring:
+  kafka:
+    listener:
+      # Kafka 테스트만 고유한 토픽으로 직접 켜고 끈다
+      auto-startup: false

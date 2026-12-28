@@ -1,0 +1,18 @@
+# docker-compose.yml의 인프라에 붙는 로컬 실행 설정(--spring.profiles.active=local).
+# 클라이언트 토큰, 서명 키, 운영 토큰은 여기에 적지 않고 환경 변수로 받는다. README를 본다.
+server:
+  # 운영 지표(actuator)까지 같은 포트로 열리므로 로컬에서만 받는다
+  address: 127.0.0.1
+
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5433/adlab
+    username: adlab
+    # docker-compose.yml의 로컬 개발 전용 값
+    password: adlab
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+
+adlab:
+  dsp:
+    base-url: http://127.0.0.1:8093

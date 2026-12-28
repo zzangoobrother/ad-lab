@@ -1,0 +1,11 @@
+server:
+  port: ${MOCK_DSP_PORT:8093}
+  # 장애 주입 API가 있으므로 기본은 로컬에서만 받는다
+  address: ${MOCK_DSP_ADDRESS:127.0.0.1}
+spring:
+  application:
+    name: mock-dsp
+  threads:
+    virtual:
+      # 지연 장애(500ms, 초당 1,000건)에서도 Mock이 먼저 막히지 않게 한다
+      enabled: true

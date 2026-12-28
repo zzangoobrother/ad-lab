@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: ad-lab
+  datasource:
+    hikari:
+      # 결정의 DB 구간(16)이 풀을 다 써 worker가 연결을 못 얻는 일이 없게 여유를 둔다
+      maximum-pool-size: 20
+      # DB에 닿지 않을 때 결정 API가 빨리 503을 주도록 줄인다(Hikari 최솟값)
+      connection-timeout: 250
+      validation-timeout: 250
+      data-source-properties:
+        # PostgreSQL 드라이버 설정, 단위는 초
+        connectTimeout: 1
+        socketTimeout: 5
+  servlet:
+    multipart:
+      # 켜 두면 인증과 본문 상한보다 먼저 본문을 읽는다. 이 서비스는 multipart를 받지 않는다
+      enabled: false
+  jackson:
+    deserialization:
+      # 1.5 같은 소수가 정수로 조용히 잘리지 않게 거절한다
+      accept-float-as-int: false
+    datatype:
+      enum:
+        # enum에 숫자를 넣어 순번으로 바뀌는 것을 막는다
+        fail-on-numbers-for-enums: true
+    read:
+      # 같은 객체의 중복 키를 거절한다
+      strict-duplicate-detection: true
+
+adlab:
+  # 수락 방식: kafka(broker 확인 후 202) 또는 sync(요청 안에서 처리)
+  intake: kafka
+  # 이 프로세스가 맡는 역할
+  roles: serving,collector,worker
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+
+# 비밀값은 여기에 적지 않고 환경 변수나 외부 설정으로 넣는다.
+#   adlab.token.active-key-id, adlab.token.keys.<keyId> (32바이트 이상, 없으면 기동 실패)
+#   adlab.clients.<clientId> (X-Client-Token 값)
+#   adlab.ops.token (X-Ops-Token 값. 비우면 운영 API가 모두 401, 클라이언트 토큰과 같으면 기동 실패)
+# 선택: adlab.serving.budget(200ms), play-window(15m), receive-window(7d), db-concurrency(16)

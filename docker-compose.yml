@@ -1,0 +1,73 @@
+# 로컬 실행용 인프라. 모든 포트는 127.0.0.1에만 연다.
+name: ad-lab
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    container_name: ad-lab-postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: adlab
+      POSTGRES_USER: adlab
+      # 로컬 개발 전용 값이다
+      POSTGRES_PASSWORD: adlab
+    volumes:
+      # 18 이미지는 /var/lib/postgresql 아래의 버전별 디렉터리에 데이터를 둔다
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # 초기화 중에는 TCP를 열지 않으므로 -h로 확인한다
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "adlab", "-d", "adlab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: ad-lab-kafka
+    hostname: kafka
+    ports:
+      - "127.0.0.1:9092:9092"
+    environment:
+      # 환경 변수로 설정하면 KRaft 노드에 필요한 값을 모두 적어야 한다
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: CONTROLLER://:29093,PLAINTEXT_HOST://:9092,PLAINTEXT://:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT_HOST://127.0.0.1:9092,PLAINTEXT://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # 브로커가 하나이므로 내부 토픽의 복제 수도 1이다
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # 기본값은 /tmp 아래라 볼륨에 남지 않는다
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  mock-dsp:
+    # 먼저 ./gradlew :mock-dsp:bootJar로 jar를 만들어야 한다
+    build: ./mock-dsp
+    container_name: ad-lab-mock-dsp
+    ports:
+      - "127.0.0.1:8093:8093"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8093/mock-dsp/v1/stats"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  kafka-data:
