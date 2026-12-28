@@ -1,0 +1,253 @@
+{
+  "definition": "본 부하 30초 안의 첫 표본과 마지막 표본 사이에 늘어난 원장 행 수 / 그 시간(초). 두 방식에 같은 정의를 쓴다.",
+  "conditions": {
+    "sync-500": {
+      "median": 454.0,
+      "min": 454.0,
+      "max": 454.1,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.09,
+          "to_s": 29.52,
+          "ledger_from": 13638,
+          "ledger_to": 26998,
+          "per_second": 454.0
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.1,
+          "to_s": 29.49,
+          "ledger_from": 13638,
+          "ledger_to": 26982,
+          "per_second": 454.0
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.1,
+          "to_s": 29.52,
+          "ledger_from": 13638,
+          "ledger_to": 26997,
+          "per_second": 454.1
+        }
+      ]
+    },
+    "kafka-500": {
+      "median": 453.6,
+      "min": 453.6,
+      "max": 453.7,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.09,
+          "to_s": 29.88,
+          "ledger_from": 13638,
+          "ledger_to": 27155,
+          "per_second": 453.7
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.11,
+          "to_s": 29.85,
+          "ledger_from": 13638,
+          "ledger_to": 27129,
+          "per_second": 453.6
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.1,
+          "to_s": 29.83,
+          "ledger_from": 13638,
+          "ledger_to": 27124,
+          "per_second": 453.6
+        }
+      ]
+    },
+    "sync-1000": {
+      "median": 903.1,
+      "min": 902.4,
+      "max": 903.3,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.1,
+          "to_s": 29.67,
+          "ledger_from": 27266,
+          "ledger_to": 53976,
+          "per_second": 903.3
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.1,
+          "to_s": 29.68,
+          "ledger_from": 27270,
+          "ledger_to": 53962,
+          "per_second": 902.4
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.1,
+          "to_s": 29.82,
+          "ledger_from": 27271,
+          "ledger_to": 54111,
+          "per_second": 903.1
+        }
+      ]
+    },
+    "kafka-1000": {
+      "median": 718.0,
+      "min": 712.9,
+      "max": 723.1,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.1,
+          "to_s": 30.0,
+          "ledger_from": 27274,
+          "ledger_to": 48742,
+          "per_second": 718.0
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.11,
+          "to_s": 29.97,
+          "ledger_from": 27274,
+          "ledger_to": 48865,
+          "per_second": 723.1
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.11,
+          "to_s": 27.89,
+          "ledger_from": 27274,
+          "ledger_to": 47077,
+          "per_second": 712.9
+        }
+      ]
+    },
+    "kafka-c6-1000": {
+      "median": 902.1,
+      "min": 876.3,
+      "max": 902.9,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.11,
+          "to_s": 28.4,
+          "ledger_from": 27274,
+          "ledger_to": 52065,
+          "per_second": 876.3
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.13,
+          "to_s": 28.0,
+          "ledger_from": 27274,
+          "ledger_to": 52437,
+          "per_second": 902.9
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.11,
+          "to_s": 28.03,
+          "ledger_from": 27274,
+          "ledger_to": 52461,
+          "per_second": 902.1
+        }
+      ]
+    },
+    "sync-3000": {
+      "median": 1906.9,
+      "min": 1856.6,
+      "max": 1928.3,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.1,
+          "to_s": 28.15,
+          "ledger_from": 61377,
+          "ledger_to": 115465,
+          "per_second": 1928.3
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.11,
+          "to_s": 28.2,
+          "ledger_from": 61138,
+          "ledger_to": 114702,
+          "per_second": 1906.9
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.12,
+          "to_s": 28.42,
+          "ledger_from": 61597,
+          "ledger_to": 114140,
+          "per_second": 1856.6
+        }
+      ]
+    },
+    "kafka-3000": {
+      "median": 631.8,
+      "min": 621.8,
+      "max": 632.4,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.13,
+          "to_s": 28.24,
+          "ledger_from": 81815,
+          "ledger_to": 99593,
+          "per_second": 632.4
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.16,
+          "to_s": 28.28,
+          "ledger_from": 81794,
+          "ledger_to": 99280,
+          "per_second": 621.8
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.13,
+          "to_s": 28.27,
+          "ledger_from": 81803,
+          "ledger_to": 99581,
+          "per_second": 631.8
+        }
+      ]
+    },
+    "kafka-c6-3000": {
+      "median": 946.5,
+      "min": 928.2,
+      "max": 949.2,
+      "runs": [
+        {
+          "repeat": 1,
+          "from_s": 0.14,
+          "to_s": 28.37,
+          "ledger_from": 81711,
+          "ledger_to": 108430,
+          "per_second": 946.5
+        },
+        {
+          "repeat": 2,
+          "from_s": 0.13,
+          "to_s": 28.42,
+          "ledger_from": 81747,
+          "ledger_to": 108006,
+          "per_second": 928.2
+        },
+        {
+          "repeat": 3,
+          "from_s": 0.12,
+          "to_s": 28.43,
+          "ledger_from": 81820,
+          "ledger_to": 108693,
+          "per_second": 949.2
+        }
+      ]
+    }
+  }
+}

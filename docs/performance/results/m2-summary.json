@@ -1,0 +1,2501 @@
+{
+  "delay-off-500": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2b"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 3.72,
+        "CPU": 0.61,
+        "IO:WalSync": 0.17,
+        "LWLock:WALWrite": 0.17
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 100.762,
+        "min": 99.766,
+        "max": 101.043,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 110.673,
+        "min": 107.918,
+        "max": 138.383,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 15001,
+        "min": 15000,
+        "max": 15001,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 15001,
+        "min": 15000,
+        "max": 15001,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 61.22,
+        "min": 60.655,
+        "max": 61.33,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 63.99,
+        "min": 63.71,
+        "max": 66.36,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 60,
+        "min": 58,
+        "max": 61,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 19.39,
+        "min": 19.14,
+        "max": 19.53,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 15001,
+          "min": 15000,
+          "max": 15001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 89.112,
+          "min": 89.019,
+          "max": 89.286,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 100.762,
+          "min": 99.766,
+          "max": 101.043,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 110.673,
+          "min": 107.918,
+          "max": 138.383,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      },
+      "before": {
+        "requests": {
+          "median": 47,
+          "min": 46,
+          "max": 51,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 91.022,
+          "min": 90.759,
+          "max": 93.328,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 97.442,
+          "min": 95.311,
+          "max": 103.163,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 100.647,
+          "min": 100.273,
+          "max": 112.672,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      },
+      "after": {
+        "requests": {
+          "median": 14922,
+          "min": 14917,
+          "max": 14923,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 89.096,
+          "min": 89.011,
+          "max": 89.268,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 100.793,
+          "min": 99.766,
+          "max": 101.013,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 110.683,
+          "min": 107.918,
+          "max": 139.711,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "delay-on-500": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2b"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 3.06,
+        "CPU": 0.78,
+        "IO:WalSync": 0.17,
+        "IO:WalWrite": 0.06
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 10.4,
+        "min": 10.053,
+        "max": 10.526,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 22.495,
+        "min": 20.205,
+        "max": 24.244,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.9949336710885941,
+        "min": 0.9949336710885941,
+        "max": 0.9950666666666667,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.005066328911405907,
+        "min": 0.004933333333333333,
+        "max": 0.005066328911405907,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.9949336710885941,
+        "min": 0.9949336710885941,
+        "max": 0.9950666666666667,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 76,
+        "min": 74,
+        "max": 76,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 76,
+        "min": 74,
+        "max": 76,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 58.85,
+        "min": 58.325,
+        "max": 60.745000000000005,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 61.89,
+        "min": 61.76,
+        "max": 62.09,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 4,
+        "min": 3,
+        "max": 6,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 전": {
+        "median": 4,
+        "min": 3,
+        "max": 6,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 후": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 14921,
+        "min": 14920,
+        "max": 14922,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 전": {
+        "median": 10,
+        "min": 9,
+        "max": 13,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 후": {
+        "median": 14911,
+        "min": 14908,
+        "max": 14912,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 전": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 후": {
+        "median": 3,
+        "min": 3,
+        "max": 3,
+        "n": 3
+      },
+      "최초 차단 관측 하한 ms": {
+        "median": 90,
+        "min": 89,
+        "max": 100,
+        "n": 3
+      },
+      "최초 차단 관측 상한 ms": {
+        "median": 154,
+        "min": 153,
+        "max": 163,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 11.29,
+        "min": 11.23,
+        "max": 11.3,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 15001,
+          "min": 15000,
+          "max": 15001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 6.525,
+          "min": 6.496,
+          "max": 6.53,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 10.4,
+          "min": 10.053,
+          "max": 10.526,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 22.495,
+          "min": 20.205,
+          "max": 24.244,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.9949336710885941,
+            "min": 0.9949336710885941,
+            "max": 0.9950666666666667,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.005066328911405907,
+            "min": 0.004933333333333333,
+            "max": 0.005066328911405907,
+            "n": 3
+          }
+        }
+      },
+      "before": {
+        "requests": {
+          "median": 48,
+          "min": 46,
+          "max": 51,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 91.465,
+          "min": 90.523,
+          "max": 92.956,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 97.472,
+          "min": 96.401,
+          "max": 109.707,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 102.067,
+          "min": 98.877,
+          "max": 110.848,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.058823529411764705,
+            "min": 0.043478260869565216,
+            "max": 0.125,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.9411764705882353,
+            "min": 0.875,
+            "max": 0.9565217391304348,
+            "n": 3
+          }
+        }
+      },
+      "after": {
+        "requests": {
+          "median": 14920,
+          "min": 14918,
+          "max": 14923,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 6.522,
+          "min": 6.492,
+          "max": 6.526,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 10.028,
+          "min": 9.796,
+          "max": 10.14,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 20.267,
+          "min": 18.042,
+          "max": 21.393,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.9989946380697051,
+            "min": 0.9989945032846226,
+            "max": 0.9989948401795885,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.0010053619302949062,
+            "min": 0.0010051598204114454,
+            "max": 0.0010054967153773965,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "error-off-500": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2b"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 4.61,
+        "CPU": 0.56,
+        "IO:WalSync": 0.28,
+        "LWLock:WALWrite": 0.17
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 48.265,
+        "min": 47.419,
+        "max": 48.591,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 56.873,
+        "min": 55.92,
+        "max": 60.283,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 15001,
+        "min": 15001,
+        "max": 15001,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 61.555,
+        "min": 60.58,
+        "max": 61.974999999999994,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 64.81,
+        "min": 64.31,
+        "max": 68.28,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 35,
+        "min": 26,
+        "max": 38,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 20.41,
+        "min": 19.84,
+        "max": 20.73,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 15001,
+          "min": 15001,
+          "max": 15001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 38.885,
+          "min": 38.695,
+          "max": 39.078,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 48.265,
+          "min": 47.419,
+          "max": 48.591,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 56.873,
+          "min": 55.92,
+          "max": 60.283,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_ERROR": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      },
+      "before": {
+        "requests": {
+          "median": 18,
+          "min": 18,
+          "max": 19,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 46.034,
+          "min": 42.5,
+          "max": 46.714,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 50.071,
+          "min": 46.639,
+          "max": 52.313,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 50.071,
+          "min": 46.639,
+          "max": 52.313,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_ERROR": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      },
+      "after": {
+        "requests": {
+          "median": 14950,
+          "min": 14950,
+          "max": 14951,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 38.876,
+          "min": 38.688,
+          "max": 39.068,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 48.289,
+          "min": 47.347,
+          "max": 48.611,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 56.904,
+          "min": 55.924,
+          "max": 60.424,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_ERROR": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "error-on-500": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2b"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 3.06,
+        "CPU": 0.56,
+        "IO:WalSync": 0.11
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 10.607,
+        "min": 10.068,
+        "max": 10.646,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 21.004,
+        "min": 20.736,
+        "max": 23.008,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.9962669155389641,
+        "min": 0.9962,
+        "max": 0.9964002399840011,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.9962669155389641,
+        "min": 0.9962,
+        "max": 0.9964002399840011,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 56,
+        "min": 54,
+        "max": 57,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 59.275,
+        "min": 58.15,
+        "max": 60.555,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 62.1,
+        "min": 60.49,
+        "max": 64.89,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 전": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 후": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 14945,
+        "min": 14943,
+        "max": 14947,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 전": {
+        "median": 5,
+        "min": 4,
+        "max": 5,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 후": {
+        "median": 14940,
+        "min": 14939,
+        "max": 14942,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 19,
+        "min": 18,
+        "max": 26,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 전": {
+        "median": 19,
+        "min": 18,
+        "max": 26,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 후": {
+        "median": 3,
+        "min": 3,
+        "max": 3,
+        "n": 3
+      },
+      "최초 차단 관측 하한 ms": {
+        "median": 35,
+        "min": 33,
+        "max": 35,
+        "n": 3
+      },
+      "최초 차단 관측 상한 ms": {
+        "median": 99,
+        "min": 98,
+        "max": 99,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 11.36,
+        "min": 11.22,
+        "max": 11.72,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 15001,
+          "min": 15000,
+          "max": 15001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 6.53,
+          "min": 6.52,
+          "max": 6.548,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 10.607,
+          "min": 10.068,
+          "max": 10.646,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 21.004,
+          "min": 20.736,
+          "max": 23.008,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_ERROR": {
+            "median": 0.003733084461035931,
+            "min": 0.0035997600159989335,
+            "max": 0.0038,
+            "n": 3
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.9962669155389641,
+            "min": 0.9962,
+            "max": 0.9964002399840011,
+            "n": 3
+          }
+        }
+      },
+      "before": {
+        "requests": {
+          "median": 19,
+          "min": 18,
+          "max": 19,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 45.204,
+          "min": 41.587,
+          "max": 53.965,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 48.878,
+          "min": 44.708,
+          "max": 63.706,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 48.878,
+          "min": 44.708,
+          "max": 63.706,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_ERROR": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      },
+      "after": {
+        "requests": {
+          "median": 14950,
+          "min": 14949,
+          "max": 14951,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 6.529,
+          "min": 6.517,
+          "max": 6.546,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 10.413,
+          "min": 9.848,
+          "max": 10.434,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 19.191,
+          "min": 18.808,
+          "max": 21.268,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "PARTIAL_DSP_ERROR": {
+            "median": 0.001003344481605351,
+            "min": 0.0010032773727509867,
+            "max": 0.0010034115994380895,
+            "n": 3
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.9989966555183947,
+            "min": 0.9989965884005619,
+            "max": 0.998996722627249,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "normal-off-500": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2b"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 3.22,
+        "CPU": 0.5,
+        "IO:WalSync": 0.11
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 43.864,
+        "min": 43.603,
+        "max": 43.948,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 52.757,
+        "min": 51.138,
+        "max": 53.105,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 15001,
+        "min": 15000,
+        "max": 15001,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 61.95,
+        "min": 61.555,
+        "max": 63.295,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 66.16,
+        "min": 64.12,
+        "max": 66.85,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 28,
+        "min": 26,
+        "max": 28,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 17.63,
+        "min": 17.2,
+        "max": 17.83,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 15001,
+          "min": 15000,
+          "max": 15001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 37.877,
+          "min": 37.86,
+          "max": 38.165,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 43.864,
+          "min": 43.603,
+          "max": 43.948,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 52.757,
+          "min": 51.138,
+          "max": 53.105,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "normal-on-1000": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2a"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 11.78,
+        "CPU": 1.39,
+        "IO:WalSync": 0.17,
+        "LWLock:WALWrite": 0.17,
+        "Timeout:SpinDelay": 0.06
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 179.198,
+        "min": 177.691,
+        "max": 183.77,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 200.519,
+        "min": 199.776,
+        "max": 200.662,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.011099630012332922,
+        "min": 0.0093,
+        "max": 0.012932902236592114,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.7959401353288224,
+        "min": 0.6837772074264191,
+        "max": 0.8544333333333334,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.005599813339555348,
+        "min": 0.0032998900036665443,
+        "max": 0.005933333333333333,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.7959401353288224,
+        "min": 0.6837438752041599,
+        "max": 0.8544333333333334,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 3.333222225925803e-05,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 5971,
+        "min": 4334,
+        "max": 9271,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 228,
+        "min": 211,
+        "max": 297,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 123.33,
+        "min": 121.455,
+        "max": 124.36,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 133.35,
+        "min": 130.1,
+        "max": 136.42,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 197,
+        "min": 164,
+        "max": 248,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 전": {
+        "median": 42,
+        "min": 21,
+        "max": 53,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 후": {
+        "median": 176,
+        "min": 111,
+        "max": 206,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 23833,
+        "min": 20447,
+        "max": 25501,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 전": {
+        "median": 9,
+        "min": 6,
+        "max": 34,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 후": {
+        "median": 23824,
+        "min": 20441,
+        "max": 25467,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 전": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 후": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 3
+      },
+      "최초 차단 관측 하한 ms": {
+        "median": 832,
+        "min": 588,
+        "max": 875,
+        "n": 3
+      },
+      "최초 차단 관측 상한 ms": {
+        "median": 905,
+        "min": 653,
+        "max": 947,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 33.18,
+        "min": 31.35,
+        "max": 34.05,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 30001,
+          "min": 30000,
+          "max": 30001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 18.996,
+          "min": 14.056,
+          "max": 33.801,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 179.198,
+          "min": 177.691,
+          "max": 183.77,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 200.519,
+          "min": 199.776,
+          "max": 200.662,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.011099630012332922,
+          "min": 0.0093,
+          "max": 0.012932902236592114,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 0.18736042131928934,
+            "min": 0.13033333333333333,
+            "max": 0.29999000033332224,
+            "n": 3
+          },
+          "HTTP_503": {
+            "median": 0.011099630012332922,
+            "min": 0.0093,
+            "max": 0.012932902236592114,
+            "n": 3
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.7959401353288224,
+            "min": 0.6837438752041599,
+            "max": 0.8544333333333334,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.005599813339555348,
+            "min": 0.0032998900036665443,
+            "max": 0.005933333333333333,
+            "n": 3
+          },
+          "PARTIAL_INSUFFICIENT_ELIGIBLE_ADS": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 3.333222225925803e-05,
+            "n": 3
+          }
+        }
+      },
+      "before": {
+        "requests": {
+          "median": 836,
+          "min": 594,
+          "max": 883,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 137.255,
+          "min": 127.948,
+          "max": 138.241,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 200.684,
+          "min": 188.685,
+          "max": 201.347,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 201.987,
+          "min": 196.11,
+          "max": 202.86,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.06342015855039637,
+          "min": 0.0016835016835016834,
+          "max": 0.11483253588516747,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 0.80622009569378,
+            "min": 0.7946127946127947,
+            "max": 0.8414496036240091,
+            "n": 3
+          },
+          "HTTP_503": {
+            "median": 0.06342015855039637,
+            "min": 0.0016835016835016834,
+            "max": 0.11483253588516747,
+            "n": 3
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.07775119617224881,
+            "min": 0.05889014722536806,
+            "max": 0.15656565656565657,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.0362400906002265,
+            "min": 0.0011961722488038277,
+            "max": 0.04713804713804714,
+            "n": 3
+          }
+        }
+      },
+      "after": {
+        "requests": {
+          "median": 29092,
+          "min": 29046,
+          "max": 29341,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 17.395,
+          "min": 13.632,
+          "max": 27.17,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 178.033,
+          "min": 176.863,
+          "max": 182.357,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 200.036,
+          "min": 199.818,
+          "max": 200.086,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.00953659712180679,
+          "min": 0.009474796360042262,
+          "max": 0.010037123607864705,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 0.16794050815947117,
+            "min": 0.11717392045260898,
+            "max": 0.28619551766808743,
+            "n": 3
+          },
+          "HTTP_503": {
+            "median": 0.00953659712180679,
+            "min": 0.009474796360042262,
+            "max": 0.010037123607864705,
+            "n": 3
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.817840666528954,
+            "min": 0.7003643613364499,
+            "max": 0.8682389829930813,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.004682228189767954,
+            "min": 0.003368623676612127,
+            "max": 0.005112300194267407,
+            "n": 3
+          },
+          "PARTIAL_INSUFFICIENT_ELIGIBLE_ADS": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 3.437371098583803e-05,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "normal-on-250": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2a"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 1.11,
+        "CPU": 0.17,
+        "IO:WalSync": 0.06
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 39.431,
+        "min": 39.412,
+        "max": 39.823,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 47.724,
+        "min": 47.099,
+        "max": 49.119,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 7501,
+        "min": 7500,
+        "max": 7501,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 28.425,
+        "min": 27.15,
+        "max": 29.16,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 31.17,
+        "min": 30.84,
+        "max": 32.62,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 14,
+        "min": 13,
+        "max": 14,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 13.82,
+        "min": 13.47,
+        "max": 13.9,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 7501,
+          "min": 7500,
+          "max": 7501,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 36.484,
+          "min": 36.381,
+          "max": 36.553,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 39.431,
+          "min": 39.412,
+          "max": 39.823,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 47.724,
+          "min": 47.099,
+          "max": 49.119,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "normal-on-500": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2a",
+      "M2b"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 3.72,
+        "CPU": 0.78,
+        "LWLock:WALWrite": 0.28,
+        "IO:WalSync": 0.28
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 44.731,
+        "min": 43.921,
+        "max": 44.839,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 53.228,
+        "min": 52.584,
+        "max": 54.684,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 15001,
+        "min": 15000,
+        "max": 15001,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 62.575,
+        "min": 62.28,
+        "max": 62.845,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 65.61,
+        "min": 65.53,
+        "max": 67.1,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "circuit_open 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "동시 호출 최대 전체": {
+        "median": 27,
+        "min": 27,
+        "max": 30,
+        "n": 3
+      },
+      "serving CPU s": {
+        "median": 17.96,
+        "min": 17.52,
+        "max": 18.29,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 15001,
+          "min": 15000,
+          "max": 15001,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 37.953,
+          "min": 37.917,
+          "max": 38.005,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 44.731,
+          "min": 43.921,
+          "max": 44.839,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 53.228,
+          "min": 52.584,
+          "max": 54.684,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          }
+        }
+      }
+    }
+  },
+  "normal-on-750": {
+    "repeats": 3,
+    "invalid": 0,
+    "incomplete": 0,
+    "passed": true,
+    "dropped": {
+      "warm": [
+        0,
+        0,
+        0
+      ],
+      "main": [
+        0,
+        0,
+        0
+      ]
+    },
+    "generator_limit": false,
+    "generator_limit_phases": [],
+    "warned": false,
+    "groups": [
+      "M2a"
+    ],
+    "db": {
+      "samples": 18,
+      "errors": 0,
+      "waits_per_sample": {
+        "Client:ClientRead": 7.0,
+        "CPU": 1.17,
+        "IO:WalSync": 0.28,
+        "IO:WalWrite": 0.11,
+        "LWLock:BufferContent": 0.06
+      }
+    },
+    "problems": [],
+    "values": {
+      "결정 p95 ms": {
+        "median": 53.712,
+        "min": 50.615,
+        "max": 55.898,
+        "n": 3
+      },
+      "결정 p99 ms": {
+        "median": 63.205,
+        "min": 57.879,
+        "max": 67.503,
+        "n": 3
+      },
+      "503 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP를 부르지 않음 비율": {
+        "median": 0.0015110439536020622,
+        "min": 0.0008,
+        "max": 0.16937777777777777,
+        "n": 3
+      },
+      "DSP_TIMEOUT 비율": {
+        "median": 0.0008444069152482112,
+        "min": 0.0,
+        "max": 0.0015555555555555555,
+        "n": 3
+      },
+      "DSP_REJECTED 비율": {
+        "median": 0.0015110439536020622,
+        "min": 0.0008,
+        "max": 0.16937777777777777,
+        "n": 3
+      },
+      "NOT_CALLED 비율": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 3
+      },
+      "DSP로 실제 보낸 호출": {
+        "median": 22467,
+        "min": 18689,
+        "max": 22482,
+        "n": 3
+      },
+      "DSP 호출 timeout": {
+        "median": 19,
+        "min": 0,
+        "max": 35,
+        "n": 3
+      },
+      "보내지 못하고 끝난 DSP 호출": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 3
+      },
+      "postgres CPU % 중앙값": {
+        "median": 94.885,
+        "min": 94.28,
+        "max": 98.73500000000001,
+        "n": 3
+      },
+      "postgres CPU % 최대": {
+        "median": 101.86,
+        "min": 98.15,
+        "max": 103.29,
+        "n": 3
+      },
+      "bulkhead 전체": {
+        "median": 28,
+        "min": 18,
+        "max": 34,
+        "n": 3
+      },
+      "bulkhead 최초 차단 관측 전": {
+        "median": 26,
+        "min": 26,
+        "max": 26,
+        "n": 1
+      },
+      "bulkhead 최초 차단 관측 후": {
+        "median": 2,
+        "min": 2,
+        "max": 2,
+        "n": 1
+      },
+      "circuit_open 전체": {
+        "median": 0,
+        "min": 0,
+        "max": 3783,
+        "n": 3
+      },
+      "circuit_open 최초 차단 관측 전": {
+        "median": 30,
+        "min": 30,
+        "max": 30,
+        "n": 1
+      },
+      "circuit_open 최초 차단 관측 후": {
+        "median": 3753,
+        "min": 3753,
+        "max": 3753,
+        "n": 1
+      },
+      "동시 호출 최대 전체": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 3
+      },
+      "동시 호출 최대 차단 관측 전": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 1
+      },
+      "동시 호출 최대 차단 관측 후": {
+        "median": 40,
+        "min": 40,
+        "max": 40,
+        "n": 1
+      },
+      "최초 차단 관측 하한 ms": {
+        "median": 2934,
+        "min": 2934,
+        "max": 2934,
+        "n": 1
+      },
+      "최초 차단 관측 상한 ms": {
+        "median": 2997,
+        "min": 2997,
+        "max": 2997,
+        "n": 1
+      },
+      "serving CPU s": {
+        "median": 29.52,
+        "min": 26.92,
+        "max": 30.26,
+        "n": 3
+      }
+    },
+    "phases": {
+      "whole": {
+        "requests": {
+          "median": 22500,
+          "min": 22500,
+          "max": 22501,
+          "n": 3
+        },
+        "p50 ms": {
+          "median": 41.901,
+          "min": 40.946,
+          "max": 41.994,
+          "n": 3
+        },
+        "p95 ms": {
+          "median": 53.712,
+          "min": 50.615,
+          "max": 55.898,
+          "n": 3
+        },
+        "p99 ms": {
+          "median": 63.205,
+          "min": 57.879,
+          "max": 67.503,
+          "n": 3
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 0.9976445491311497,
+            "min": 0.8290666666666666,
+            "max": 0.9992,
+            "n": 3
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.0015110439536020622,
+            "min": 0.0008,
+            "max": 0.16937777777777777,
+            "n": 3
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.0008444069152482112,
+            "min": 0.0,
+            "max": 0.0015555555555555555,
+            "n": 3
+          }
+        }
+      },
+      "before": {
+        "requests": {
+          "median": 2206,
+          "min": 2206,
+          "max": 2206,
+          "n": 1
+        },
+        "p50 ms": {
+          "median": 43.091,
+          "min": 43.091,
+          "max": 43.091,
+          "n": 1
+        },
+        "p95 ms": {
+          "median": 60.829,
+          "min": 60.829,
+          "max": 60.829,
+          "n": 1
+        },
+        "p99 ms": {
+          "median": 100.495,
+          "min": 100.495,
+          "max": 100.495,
+          "n": 1
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 1
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 1
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 0.972348141432457,
+            "min": 0.972348141432457,
+            "max": 0.972348141432457,
+            "n": 1
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.011786038077969175,
+            "min": 0.011786038077969175,
+            "max": 0.011786038077969175,
+            "n": 1
+          },
+          "PARTIAL_DSP_TIMEOUT": {
+            "median": 0.01586582048957389,
+            "min": 0.01586582048957389,
+            "max": 0.01586582048957389,
+            "n": 1
+          }
+        }
+      },
+      "after": {
+        "requests": {
+          "median": 20247,
+          "min": 20247,
+          "max": 20247,
+          "n": 1
+        },
+        "p50 ms": {
+          "median": 40.808,
+          "min": 40.808,
+          "max": 40.808,
+          "n": 1
+        },
+        "p95 ms": {
+          "median": 52.587,
+          "min": 52.587,
+          "max": 52.587,
+          "n": 1
+        },
+        "p99 ms": {
+          "median": 61.84,
+          "min": 61.84,
+          "max": 61.84,
+          "n": 1
+        },
+        "503 비율": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 1
+        },
+        "연결 오류 수": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 1
+        },
+        "ratios": {
+          "FILLED_none": {
+            "median": 0.8151824961722725,
+            "min": 0.8151824961722725,
+            "max": 0.8151824961722725,
+            "n": 1
+          },
+          "PARTIAL_DSP_REJECTED": {
+            "median": 0.18481750382772758,
+            "min": 0.18481750382772758,
+            "max": 0.18481750382772758,
+            "n": 1
+          }
+        }
+      }
+    }
+  }
+}

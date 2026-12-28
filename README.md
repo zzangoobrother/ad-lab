@@ -15,7 +15,9 @@
 
 Java 21, Spring Boot 4.2, PostgreSQL 18, Kafka 4.4를 씁니다. 앱 하나를 `serving`(결정), `collector`(이벤트 수락), `worker`(처리) 역할로 나눠 실행할 수 있습니다.
 
-아직 하지 않은 것: 성능과 장애 측정, 캠페인 관리 API, 일별 정산과 마감, 예산·빈도 제한, 대사. 범위는 [docs/spec/decisions.md](docs/spec/decisions.md)에 있습니다.
+성능과 장애 측정 결과는 [docs/performance/2027-01-core-flow.md](docs/performance/2027-01-core-flow.md)에 있습니다.
+
+아직 하지 않은 것: 캠페인 관리 API, 일별 정산과 마감, 예산·빈도 제한, 대사. 범위는 [docs/spec/decisions.md](docs/spec/decisions.md)에 있습니다.
 
 ## 요구 사항
 
