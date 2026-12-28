@@ -85,6 +85,22 @@ class KafkaEventIntakeTest {
     }
 
     @Test
+    @DisplayName("send가 500ms를 넘겨 반환해도 이미 성공한 전송이면 수락하고 허가를 돌려준다")
+    void acceptsCompletedSendAfterBudget() {
+        when(kafka.send(eq("topic-x"), eq("imp-1"), any(byte[].class))).thenAnswer(call -> {
+            Thread.sleep(600);
+            return CompletableFuture.completedFuture(null);
+        });
+        KafkaEventIntake intake = intake(1);
+
+        long started = System.nanoTime();
+        intake.accept(event);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofMillis(500));
+        assertThat(intake.availablePermits()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("send 예외와 실패한 전송은 IntakeUnavailableException이고 허가를 돌려준다")
     void reportsFailures() {
         KafkaEventIntake intake = intake(1);
