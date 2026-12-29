@@ -1,7 +1,11 @@
 """measure.py의 판정과 집계 테스트. Docker 없이 돈다."""
 import collections
+import pathlib
 import random
+import tempfile
+import types
 import unittest
+from unittest import mock
 
 import measure
 import run
@@ -319,6 +323,186 @@ class ConditionTest(unittest.TestCase):
 
     def test_m3_runs_at_500(self):
         self.assertEqual([c['id'] for c in run.conditions('m3')], ['kill-500', 'kill-500-session10s'])
+
+
+class MaxBatchExperimentTest(unittest.TestCase):
+
+    BATCH = run.DEFAULT_MAX_BATCH
+
+    def test_m4_compares_one_by_one_with_the_default_batch(self):
+        found = {c['id']: c for c in run.conditions('m4')}
+        b = f'b{self.BATCH}'
+
+        self.assertEqual(list(found), ['b1-c3-3000', f'{b}-c3-3000', 'b1-c6-3000', f'{b}-c6-3000',
+                                       'b1-c3-1000', f'{b}-c3-1000', f'{b}-kill-3000-session10s'])
+        self.assertTrue(all(c['method'] == 'kafka' for c in found.values()))
+        self.assertEqual((found['b1-c6-3000']['max_batch'], found['b1-c6-3000']['concurrency']), (1, 6))
+        kill = found[f'{b}-kill-3000-session10s']
+        self.assertEqual((kill['rate'], kill['concurrency'], kill['session_timeout_ms'], kill['max_batch'],
+                          kill['kill']), (3000, 3, 10_000, self.BATCH, True))
+
+    def test_m4_smoke_is_one_batch_condition_and_only_selects_one(self):
+        parse = run.parser().parse_args
+
+        self.assertEqual([c['id'] for c in run.selected('m4', parse(['m4', '--smoke']))], [f'b{self.BATCH}-c3-1000'])
+        self.assertEqual([c['id'] for c in run.selected('m4', parse(['m4', '--only', 'b1-c6-3000']))], ['b1-c6-3000'])
+
+    def test_kill_condition_has_a_longer_smoke_load_like_m3(self):
+        kill = run.conditions('m4')[-1]
+
+        self.assertEqual(run.durations('m4', True, kill), run.durations('m3', True))
+        self.assertEqual(run.durations('m4', True), run.durations('m1', True))
+        self.assertEqual(run.durations('m4', False, kill), (30, 30))
+
+    def test_all_does_not_include_m4(self):
+        self.assertEqual(run.experiments_of('all'), ('m1', 'm2', 'm3'))
+        self.assertEqual(run.experiments_of('m4'), ('m4',))
+
+
+def ledger_point(t, ledger):
+    return {'t': t, 'ledger': ledger}
+
+
+class LedgerRateTest(unittest.TestCase):
+
+    def test_counts_only_samples_within_the_load_from_the_first_request(self):
+        series = [ledger_point(0.1, 100), ledger_point(1.1, 100), ledger_point(1.6, None), ledger_point(11.1, 5100),
+                  ledger_point(21.1, 10100), ledger_point(31.5, 99999)]
+
+        # 첫 요청(1.0초) 전의 표본은 빼고, 1.0~31.0초 안의 첫 표본과 마지막 표본을 쓴다
+        self.assertEqual(measure.ledger_rate(series, 1.0, 30),
+                         {'from_s': 1.1, 'to_s': 21.1, 'ledger_from': 100, 'ledger_to': 10100, 'per_second': 500.0})
+
+    def test_none_without_first_request_or_two_counted_samples(self):
+        series = [ledger_point(0.1, 1), ledger_point(2.0, 2), ledger_point(3.0, 3)]
+
+        self.assertIsNone(measure.ledger_rate(series, None, 30))
+        self.assertIsNone(measure.ledger_rate(series, 2.5, 30))
+        self.assertIsNone(measure.ledger_rate([ledger_point(2.0, 1), ledger_point(2.5, None)], 1.0, 30))
+
+    def test_summary_has_median_over_valid_runs(self):
+        results = [dict(event_result(1), ledger_rate={'per_second': 600.0}),
+                   dict(event_result(2), ledger_rate={'per_second': 700.0}),
+                   dict(event_result(3, passed=False, valid=False), ledger_rate={'per_second': 9.0})]
+
+        values = measure.summarize(results, 'm4', 3, 'f', load_decisions=None)['kafka-500']['values']
+
+        self.assertEqual(values['부하 중 원장 증가 건/초'], {'median': 650.0, 'min': 600.0, 'max': 700.0, 'n': 2})
+
+
+class MaxBatchVerdictTest(unittest.TestCase):
+    """Docker, k6, DB를 스텁으로 바꿔 event_experiment의 M4 경로를 확인한다."""
+
+    BATCH = run.DEFAULT_MAX_BATCH
+    KILL = f'b{run.DEFAULT_MAX_BATCH}-kill-3000-session10s'
+    PLAIN = 'b1-c6-3000'
+    SESSION = '--spring.kafka.consumer.properties.session.timeout.ms=10000'
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
+        self.workers = []
+
+    def log(self, name, max_poll=None, session=10_000):
+        lines = [f'session.timeout.ms = {session}', 'partitions assigned:']
+        if max_poll is not None:
+            lines.append(f'max.poll.records = {max_poll}')
+        (self.directory / f'{name}.log').write_text('\n'.join(lines))
+
+    def experiment(self, condition_id):
+        condition = next(c for c in run.conditions('m4') if c['id'] == condition_id)
+        process = types.SimpleNamespace(poll=lambda: None)
+
+        def app(role, **options):
+            if role == 'worker':
+                self.workers.append((options['extra'], options['concurrency']))
+            return process
+
+        def kill_and_restart(run_, load, worker, after, warm_messages, rate, worker_args, concurrency):
+            self.workers.append((worker_args, concurrency))
+            killed = {'restarted_at': 1010.0, 'restart_ends': {0: 100}, 'restart_committed': {0: 10},
+                      'backlogged_before_kill': True, 'backlog_at_kill': 9000}
+            return killed, 1.0, process, []
+
+        # 첫 요청은 main_started(1000초)의 1초 뒤다
+        samples = [{'t': 1000.0 + t, 'ends': {0: 10 * t}, 'committed': {0: 10 * t}, 'receipts': 10 * t,
+                    'ledger': 10 * t} for t in range(0, 41, 2)]
+
+        def run_load(run_, phase, method, plan, rate, seconds, before_observing=None, accepted_before=0,
+                     series=False):
+            context = before_observing(None) if before_observing else None
+            outcome = {'log': [('i', 'e', 202, 1_001_000, 5.0)], 'reasons': [], 'short': [], 'counts': {},
+                       'pressure': None, 'statuses': dict.fromkeys(run.STATUSES, 0), 'data': {'metrics': {}}}
+            completion = {'drained': True, 'observed_at': 1040.0, 'messages': 1, 'interval_seconds': 1,
+                          'already_done_at_first_poll': False, 'samples': samples}
+            return outcome, completion, context
+
+        fake = types.SimpleNamespace(directory=self.directory, app=app,
+                                     session=types.SimpleNamespace(token_checked=True, seed=1))
+        stubs = {'run_load': run_load, 'kill_and_restart': kill_and_restart,
+                 'seed_events': lambda *_: (None, {}), 'acceptance_records': lambda *_: (set(), True),
+                 'ledger_rows': lambda *_: [], 'epoch': lambda _: None, 'cpu_seconds': lambda _: 1.0,
+                 'http': lambda *_: (200, ''), 'run_command': lambda *_: '',
+                 'DbMonitor': lambda _: types.SimpleNamespace(finish=lambda: {'samples': 0})}
+        with mock.patch.multiple(run, **stubs), mock.patch.object(run.time, 'time', lambda: 1000.0), \
+                mock.patch.object(run.audit, 'audit', lambda *_: {'valid': True, 'passed': True}):
+            return run.event_experiment(fake, condition, 30, 30, False, 'm4')
+
+    def verdict(self, result):
+        return result['valid'], result['processed'], result['passed']
+
+    def test_restarted_worker_gets_the_same_max_batch(self):
+        for name in ('worker', 'worker-restarted'):
+            self.log(name, self.BATCH)
+
+        self.experiment(self.KILL)
+
+        expected = ([self.SESSION, f'--adlab.kafka.max-batch={self.BATCH}'], 3)
+        self.assertEqual(self.workers, [expected, expected])
+
+    def test_missing_or_different_max_poll_records_fails_the_run(self):
+        for found in (None, 500):
+            with self.subTest(found=found):
+                self.log('worker', found)
+
+                result = self.experiment(self.PLAIN)
+
+                self.assertEqual(self.verdict(result), (False, False, False))
+                self.assertIn('max.poll.records', result['invalid_reasons'][0])
+
+    def test_kill_condition_checks_both_settings_of_both_workers(self):
+        for wrong in ('worker', 'worker-restarted'):
+            for setting, broken in (('max.poll.records', {'max_poll': None}),
+                                    ('max.poll.records', {'max_poll': 1}),
+                                    ('session.timeout.ms', {'session': 45_000})):
+                with self.subTest(wrong=wrong, broken=broken):
+                    for name in ('worker', 'worker-restarted'):
+                        self.log(name, **{'max_poll': self.BATCH, **(broken if name == wrong else {})})
+
+                    result = self.experiment(self.KILL)
+
+                    self.assertEqual(self.verdict(result), (False, False, False))
+                    self.assertEqual(len(result['invalid_reasons']), 1)
+                    self.assertIn(setting, result['invalid_reasons'][0])
+
+    def test_backlog_warning_alone_does_not_fail_the_kill_run(self):
+        for name in ('worker', 'worker-restarted'):
+            self.log(name, self.BATCH)
+
+        result = self.experiment(self.KILL)
+
+        self.assertEqual(self.verdict(result), (True, True, True))
+        self.assertEqual(len(result['warnings']), 1)
+        self.assertNotIn('failure', result)
+
+    def test_ledger_rate_starts_at_the_first_request(self):
+        self.log('worker', 1)
+
+        result = self.experiment(self.PLAIN)
+
+        self.assertEqual(self.verdict(result), (True, True, True))
+        self.assertEqual((result['ledger_rate']['from_s'], result['ledger_rate']['to_s']), (2.0, 30.0))
 
 
 def load_samples(arrival, processed, seconds, step=0.6):

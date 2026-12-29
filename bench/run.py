@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""광고 결정, 이벤트 수락, worker 강제 종료 측정(M1~M3). 사용법은 README.md를 본다."""
+"""광고 결정, 이벤트 수락, worker 강제 종료, 묶음 처리 측정(M1~M4). 사용법은 README.md를 본다."""
 import argparse
 import base64
 import collections
@@ -49,6 +49,8 @@ PARTITIONS = 6
 JVM_OPTIONS = ['-Xms1g', '-Xmx1g']
 DB_POOL = 20
 CONSUMER_CONCURRENCY = 3
+# M4에서 한 건씩 처리(1)와 비교하는 묶음 크기(adlab.kafka.max-batch). 앱 기본값이 바뀌면 여기만 고친다
+DEFAULT_MAX_BATCH = 200
 SEED = 20261227
 CPMS = (9_999, 10_000, 12_345)
 MIN_FREE_BYTES = 20 * 1024 ** 3
@@ -99,7 +101,7 @@ NORMAL_DELAY_MS = 30
 # 두 시점의 차이에서 구간별 최댓값을 구한다
 INFLIGHT_BUCKETS = 200
 # 결과가 아직 없을 때 --plan이 쓰는 조건당 부대 시간(초). 시험 실행에서 잰 값이다
-DEFAULT_OVERHEAD = {'m1': 25, 'm2': 15, 'm3': 70}
+DEFAULT_OVERHEAD = {'m1': 25, 'm2': 15, 'm3': 70, 'm4': 25}
 
 
 # ---- 조건 ----
@@ -124,6 +126,17 @@ def conditions(experiment):
                 'groups': []})
             condition['groups'].append(group)
         return list(found.values())
+    if experiment == 'm4':
+        found = [{'id': f'b{batch}-c{concurrency}-{rate}', 'method': 'kafka', 'rate': rate,
+                  'concurrency': concurrency, 'max_batch': batch}
+                 for concurrency, rate in ((CONSUMER_CONCURRENCY, 3000), (PARTITIONS, 3000),
+                                           (CONSUMER_CONCURRENCY, 1000))
+                 for batch in (1, DEFAULT_MAX_BATCH)]
+        # 적체가 있는 상태에서 죽이는 것이 목적이라 처리 한계를 넘는 도착률을 쓴다
+        found.append({'id': f'b{DEFAULT_MAX_BATCH}-kill-3000-session10s', 'method': 'kafka', 'rate': 3000,
+                      'concurrency': CONSUMER_CONCURRENCY, 'max_batch': DEFAULT_MAX_BATCH,
+                      'session_timeout_ms': 10_000, 'kill': True})
+        return found
     # None은 앱 설정 그대로(Kafka 기본 45초)다
     return [{'id': f'kill-{rate}' + (f'-session{timeout // 1000}s' if timeout else ''), 'method': 'kafka',
              'rate': rate, 'concurrency': CONSUMER_CONCURRENCY, 'session_timeout_ms': timeout}
@@ -131,8 +144,10 @@ def conditions(experiment):
 
 
 def smoke_conditions(experiment):
-    """가장 낮은 부하의 조건. M2는 M2a의 가장 낮은 도착률과 M2b 전체다."""
+    """가장 낮은 부하의 조건. M2는 M2a의 가장 낮은 도착률과 M2b 전체, M4는 가장 낮은 부하의 묶음 처리 하나다."""
     found = conditions(experiment)
+    if experiment == 'm4':
+        found = [condition for condition in found if condition['max_batch'] == DEFAULT_MAX_BATCH]
     lowest = min(condition['rate'] for condition in found)
     return [condition for condition in found
             if condition['rate'] == lowest or 'M2b' in condition.get('groups', ())]
@@ -148,11 +163,16 @@ def ordered(items, repeat):
     return list(items)
 
 
-def durations(experiment, smoke):
+def kills_worker(experiment, condition):
+    """본 부하 중에 worker를 강제 종료하는 조건인가. M3 전체와 M4의 kill 조건이다."""
+    return experiment == 'm3' or bool((condition or {}).get('kill'))
+
+
+def durations(experiment, smoke, condition=None):
     """(워밍업 초, 본 부하 초)"""
     if not smoke:
         return 30, 30
-    return (10, 20) if experiment == 'm3' else (10, 12)
+    return (10, 20) if kills_worker(experiment, condition) else (10, 12)
 
 
 # ---- 명령과 컨테이너 ----
@@ -698,6 +718,10 @@ def event_experiment(run, condition, seconds_warm, seconds, smoke, experiment):
     timeout_ms = condition.get('session_timeout_ms')
     worker_args = ([f'--spring.kafka.consumer.properties.session.timeout.ms={timeout_ms}'] if timeout_ms else [])
     concurrency = condition['concurrency']
+    max_batch = condition.get('max_batch')
+    if max_batch:
+        worker_args.append(f'--adlab.kafka.max-batch={max_batch}')
+    kill = kills_worker(experiment, condition)
     run.stage = '앱 기동'
     processes = {'collector': run.app('collector', intake=method)}
     if method == 'kafka':
@@ -737,7 +761,7 @@ def event_experiment(run, condition, seconds_warm, seconds, smoke, experiment):
 
     main_started = time.time()
     main, completion, killed = run_load(run, 'main', method, plan, rate, seconds,
-                                        interrupt_worker if experiment == 'm3' else watch_database,
+                                        interrupt_worker if kill else watch_database,
                                         warm_accepted, series=True)
     database = monitors[0].finish() if monitors else None
     log, statuses = main['log'], main['statuses']
@@ -794,9 +818,12 @@ def event_experiment(run, condition, seconds_warm, seconds, smoke, experiment):
         'load_pressure': main['pressure'],
         'invalid_reasons': reasons + ([] if checked['valid'] else ['검산을 할 수 없습니다(수락 기록 불완전 또는 예상 밖 응답)']),
     }
-    if experiment == 'm1':
+    if not kill:
         result['db'] = database
         result['series'] = compact_series(completion['samples'], main_started)
+        # series의 t는 main_started 기준이므로 첫 요청 시각도 같은 기준으로 바꾼다
+        result['ledger_rate'] = measure.ledger_rate(
+            result['series'], None if load_start is None else load_start / 1000 - main_started, seconds)
         # sync는 요청 안에서 처리하므로 적체와 처리량이 따로 없다
         processing = measure.load_processing(completion['samples'], rate, load_start and load_start / 1000,
                                              load_end and load_end / 1000) if method == 'kafka' else None
@@ -808,11 +835,18 @@ def event_experiment(run, condition, seconds_warm, seconds, smoke, experiment):
         result['failure'] = f'{", ".join(died)} 프로세스가 부하 중에 죽었습니다'
     elif not processed and valid:
         result['failure'] = '모두 처리되지 않았습니다' if not drained else '검산 불일치 또는 202 없음'
-    if experiment == 'm3':
+    worker_logs = ('worker', 'worker-restarted') if kill else ('worker',)
+    if max_batch:
+        # 설정이 적용되지 않은 jar를 재면 비교가 성립하지 않는다
+        applied = logged_settings(run, worker_logs, 'max.poll.records')
+        result['max_poll_records_in_log'] = applied
+        wrong = {name: found for name, found in applied.items() if found != [max_batch]}
+        if wrong:
+            result.update(valid=False, processed=False, passed=False)
+            result['invalid_reasons'].append(f'consumer의 max.poll.records가 조건({max_batch})과 다릅니다: {wrong}')
+    if kill:
         expected = [timeout_ms or 45_000]
-        applied = {name: sorted({int(value) for value in re.findall(
-            r'session\.timeout\.ms = (\d+)', (run.directory / f'{name}.log').read_text(errors='replace'))})
-            for name in ('worker', 'worker-restarted')}
+        applied = logged_settings(run, worker_logs, 'session.timeout.ms')
         result['session_timeout_ms_in_log'] = applied
         wrong = {name: found for name, found in applied.items() if found != expected}
         if wrong:
@@ -833,6 +867,13 @@ def event_experiment(run, condition, seconds_warm, seconds, smoke, experiment):
             result['warnings'] = [f'종료 직전에 적체가 {killed["backlog_at_kill"]}건 있었습니다(도착률 1초분 {rate}건 초과). '
                                   '따라잡은 시간에 처리량 부족이 섞입니다']
     return result
+
+
+def logged_settings(run, names, key):
+    """앱 로그에 찍힌 consumer 설정값. {로그 이름: 값 목록}"""
+    return {name: sorted({int(value) for value in re.findall(
+        re.escape(key) + r' = (\d+)', (run.directory / f'{name}.log').read_text(errors='replace'))})
+        for name in names}
 
 
 def kill_and_restart(run, load, worker, after, warm_messages, rate, worker_args, concurrency):
@@ -1252,7 +1293,7 @@ def run_condition(session, experiment, condition, repeat):
     path = result_path(session.output, experiment, condition, repeat)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.unlink(missing_ok=True)
-    seconds_warm, seconds = durations(experiment, session.smoke)
+    seconds_warm, seconds = durations(experiment, session.smoke, condition)
     run = Run(session, fresh_directory(path.with_suffix('')))
     result = {'experiment': experiment, 'condition': condition, 'repeat': repeat, 'smoke': session.smoke,
               'fingerprint': session.fingerprint(experiment), 'warm_seconds': seconds_warm, 'seconds': seconds,
@@ -1354,12 +1395,17 @@ def saved_results(experiment):
             yield result
 
 
-def overhead(experiment):
-    """조건당 부대 시간(부하 밖의 시간)의 중앙값. 적체를 처리한 결과는 빼고, 적체 시간은 따로 더한다."""
+def overhead(experiment, kill=False):
+    """조건당 부대 시간(부하 밖의 시간)의 중앙값. 적체를 처리한 결과는 빼고, 적체 시간은 따로 더한다.
+
+    M4는 강제 종료 조건(kill)의 부대 시간이 달라 따로 구한다.
+    """
     values = [result['elapsed_seconds'] - result['warm_seconds'] - result['seconds']
               for result in saved_results(experiment)
-              if (result.get('throughput') or {}).get('followed', True)]
-    return (statistics.median(values), len(values)) if values else (DEFAULT_OVERHEAD[experiment], 0)
+              if (result.get('throughput') or {}).get('followed', True)
+              and (experiment != 'm4' or kills_worker(experiment, result['condition']) == kill)]
+    default = DEFAULT_OVERHEAD['m3' if kill else experiment]
+    return (statistics.median(values), len(values)) if values else (default, 0)
 
 
 def worker_rates():
@@ -1379,24 +1425,29 @@ def plan(experiments, repeats):
         found = conditions(experiment)
         warm, seconds = durations(experiment, False)
         extra, samples = overhead(experiment)
+        extras = [overhead(experiment, True)[0] if experiment == 'm4' and condition.get('kill') else extra
+                  for condition in found]
         drain = 0
-        if experiment == 'm1':
+        if experiment in ('m1', 'm4'):
             # kafka는 처리량보다 빠른 부하의 적체가 워밍업과 본 부하 뒤에 각각 남는다
             drain = sum(measure.drain_seconds(condition['rate'], phase, rates[condition['concurrency']])
                         for condition in found if condition['method'] == 'kafka' for phase in (warm, seconds))
-        estimate = repeats * (len(found) * (warm + seconds + extra) + drain) + (60 if experiment == 'm2' else 0)
+        estimate = repeats * (len(found) * (warm + seconds) + sum(extras) + drain) + (60 if experiment == 'm2' else 0)
         total += estimate
         basis = f'결과 {samples}개의 중앙값' if samples else '기본값'
         detail = f' + 적체 처리 {drain}초' if drain else ''
         print(f'{experiment}: (조건 {len(found)}개 x (부하 {warm + seconds}초 + 부대 {extra:.0f}초({basis})){detail}) '
               f'x {repeats}회 = 약 {estimate / 60:.0f}분')
+        if experiment == 'm4':
+            print(f'  강제 종료 조건의 부대 시간은 {overhead(experiment, True)[0]:.0f}초로 따로 계산. '
+                  '묶음 조건의 적체도 한 건씩 처리하는 속도로 계산한 상한이다')
     print(f'worker 처리량 가정(건/초, consumer 수별): { {count: round(rate) for count, rate in rates.items()} }')
     print(f'합계 약 {total / 60:.0f}분')
 
 
 def parser():
     root = argparse.ArgumentParser(description='ad-lab 측정 도구')
-    root.add_argument('experiment', choices=('m1', 'm2', 'm3', 'all'))
+    root.add_argument('experiment', choices=('m1', 'm2', 'm3', 'm4', 'all'))
     root.add_argument('--only', help='조건 하나만 돌린다(예: kafka-500, delay-on-1000, kill-1000)')
     root.add_argument('--resume', action='store_true', help='같은 jar로 이미 잰 결과는 건너뛴다')
     root.add_argument('--reps', type=int, default=None, help='반복 횟수(기본 3, --smoke는 1)')
@@ -1404,6 +1455,11 @@ def parser():
     root.add_argument('--plan', action='store_true', help='예상 시간만 계산해 출력한다')
     root.add_argument('--seed', type=int, default=SEED)
     return root
+
+
+def experiments_of(name):
+    """all은 M1~M3다. M4는 따로 부른다."""
+    return ('m1', 'm2', 'm3') if name == 'all' else (name,)
 
 
 def selected(experiment, args):
@@ -1444,7 +1500,7 @@ def pending_runs(session, experiments, repeats, args):
 
 def main(argv=None):
     args = parser().parse_args(argv)
-    experiments = ('m1', 'm2', 'm3') if args.experiment == 'all' else (args.experiment,)
+    experiments = experiments_of(args.experiment)
     repeats = args.reps or (1 if args.smoke else 3)
     if args.plan:
         plan(experiments, repeats)

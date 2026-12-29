@@ -221,6 +221,23 @@ def load_processing(samples, rate, load_start, load_end):
     }
 
 
+def ledger_rate(series, load_start, seconds):
+    """첫 요청부터 seconds초 안에서 원장 건수가 있는 첫 표본과 마지막 표본 사이의 초당 증가 건수.
+
+    series는 {'t', 'ledger'} 목록이고 load_start는 같은 기준으로 잰 첫 요청 시각이다. k6를 띄운 뒤 첫 요청까지의
+    부하 없는 시간은 넣지 않는다. 첫 요청이 없거나 건수가 있는 표본이 둘보다 적으면 None이다.
+    """
+    if load_start is None:
+        return None
+    counted = [point for point in series
+               if point['ledger'] is not None and load_start <= point['t'] <= load_start + seconds]
+    if len(counted) < 2 or counted[-1]['t'] <= counted[0]['t']:
+        return None
+    first, last = counted[0], counted[-1]
+    return {'from_s': first['t'], 'to_s': last['t'], 'ledger_from': first['ledger'], 'ledger_to': last['ledger'],
+            'per_second': (last['ledger'] - first['ledger']) / (last['t'] - first['t'])}
+
+
 def dsp_attempts(calls, sent):
     """실제로 보낸 호출 수와 timeout 수, 보내지 못하고 끝난 호출 수. 지표를 읽지 못했으면 None이다.
 
@@ -334,6 +351,7 @@ def event_values(valid, processed):
     values = {f'202 {p} ms': [pick(run, 'accepted_ms', p) for run in valid] for p in ('p50', 'p95', 'p99')}
     for name, key in (('429 비율', 'ratio_429'), ('503 비율', 'ratio_503'), ('연결 오류 비율', 'ratio_connection_error')):
         values[name] = [run.get(key) for run in valid]
+    values['부하 중 원장 증가 건/초'] = [pick(run, 'ledger_rate', 'per_second') for run in valid]
     values['worker 처리량 건/초'] = [pick(run, 'throughput', 'per_second') for run in valid]
     values['부하 종료 때 잔여 적체 건'] = [pick(run, 'throughput', 'residual') for run in valid]
     values['토픽 유입 건/초'] = [pick(run, 'throughput', 'inflow_per_second') for run in valid]

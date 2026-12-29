@@ -1,6 +1,6 @@
 # 측정 도구
 
-[구현 계획](../docs/superpowers/plans/2026-12-27-core-flow.md) Task 8의 M1~M3를 돌린다. 앱 코드와 Gradle 빌드에는 들어가지 않는다.
+[구현 계획](../docs/superpowers/plans/2026-12-27-core-flow.md) Task 8의 M1~M3와 [worker 묶음 처리 계획](../docs/superpowers/plans/2026-12-29-worker-batch.md) Task 2의 M4를 돌린다. 앱 코드와 Gradle 빌드에는 들어가지 않는다.
 
 ## 필요한 것
 
@@ -29,6 +29,7 @@ python3 bench/run.py m1                      # M1 전체(조건마다 3회)
 python3 bench/run.py m2 --resume             # 이미 잰 것은 건너뛰고 이어 돌린다
 python3 bench/run.py m1 --only kafka-1000    # 조건 하나만
 python3 bench/run.py m1 --reps 1              # 반복 횟수. 요약도 이 회차까지만 넣는다
+python3 bench/run.py m4                      # M4. all에는 들어가지 않는다(--plan, --only, --resume, --smoke 가능)
 python3 bench/run.py all --smoke             # 가장 낮은 부하로 짧게. 도구 확인용이며 수치는 쓰지 않는다
 cd bench && python3 -m unittest -v           # 검산 테스트(Docker 없이 돈다)
 ```
@@ -55,6 +56,9 @@ cd bench && python3 -m unittest -v           # 검산 테스트(Docker 없이 �
 | M2a 결정 처리 한계 | `normal-on-{250,500,750,1000}` (RPS) | 30초 + 30초 |
 | M2b DSP 장애 | `{normal,delay,error}-{on,off}-500` (on/off는 격리) | 30초 + 30초 |
 | M3 worker 강제 종료 | `kill-500`, `kill-500-session10s` | 30초 + 30초, 본 부하 10초째에 `kill -9`, 5초 뒤 재시작 |
+| M4 묶음 처리 | `{b1,b200}-c{3,6}-3000`, `{b1,b200}-c3-1000`, `b200-kill-3000-session10s` | 30초 + 30초. kill은 M3와 같은 절차 |
+
+M4는 모두 kafka 방식이고, ID의 `b<N>`은 worker에만 주는 `--adlab.kafka.max-batch=<N>`(1이면 한 건씩 처리)이다. 비교하는 묶음 크기는 `run.py`의 `DEFAULT_MAX_BATCH`(200) 하나로 정한다. kill이 아닌 조건은 M1과 같은 실험이라 같은 값을 모은다. kill 조건은 3,000 EPS, consumer 3개, `session.timeout.ms` 10초이며 다시 띄운 worker도 같은 `max-batch`를 쓴다. 적체가 있을 때 죽이는 것이 목적이라 `backlogged_before_kill`과 경고는 정상이고, 판정에 영향이 없다(`kill.backlog_at_kill`로 적체를 확인한다). worker 로그의 `max.poll.records`가 조건과 다르면 무효다. `--smoke`는 `b200-c3-1000` 하나만 돈다.
 
 M2a와 M2b는 `m2`로 함께 돌고 `normal-on-500`은 한 번만 재서 두 표가 같이 쓴다. 처리 한계(M1, M2a)와 장애(M2b, M3)를 나눈 것은, 포화된 부하에서는 장애의 영향과 처리량 부족을 구분할 수 없기 때문이다.
 
@@ -98,6 +102,7 @@ M2a에서는 다음을 따로 낸다. 503은 결정 자체가 실패한 것이�
 | `completion.already_done_at_first_poll` | 참이면 부하가 끝난 뒤 첫 관측에서 이미 끝나 있었다. 위 두 값은 상한일 뿐이다 |
 | `completion.created_at_based_seconds` | 보조 값. 첫 수신부터 마지막 원장 행의 `created_at`까지. `created_at`은 INSERT 직전 시각이라 커밋보다 이르다 |
 | `throughput` (M1 kafka) | 부하 구간의 토픽 유입(`inflow`), 커밋 증가(`committed_increase`), 부하가 끝난 순간의 잔여 적체(`residual`, 앞뒤 표본을 직선으로 이어 구함). 잔여가 유입의 2% 이하면 `followed`(도착률을 따라감)이고 처리 한계는 알 수 없다. 넘으면 `per_second` = 커밋 증가 / 부하 시간이다. 유입이 도착률 x 시간보다 2% 넘게 적으면 `inflow_short`로 표시하고 결과의 `warnings`에 적는다 |
+| `ledger_rate` (M1, M4의 kill이 아닌 조건) | 부하 중 원장 증가 속도. 본 부하의 첫 요청 시각부터 본 부하 시간(30초) 안에 있는 표본 중 원장 건수가 있는 첫 표본과 마지막 표본 사이의 증가 / 그 시간(초). k6를 띄운 뒤 첫 요청까지의 부하 없는 시간은 넣지 않는다. 첫 요청이 없으면 없음이다 |
 | `series` (M1), `kill.series` (M3) | 0.5초 간격의 토픽 끝·커밋 offset 합과 수신·과금 건수(건수는 부하 중 2초 간격) |
 | `db` (M1, M2) | 본 부하 중 5초마다(첫 표본은 2초) 읽은 PostgreSQL 컨테이너의 CPU 사용률(`docker stats`, CPU 하나가 100%)과 `pg_stat_activity`의 대기 이벤트. `idle` 연결은 빼고, 대기 없이 실행 중이면 `CPU`다. 표본이 30초에 6개라 경향만 본다. 모든 조건에서 같다. 요약에는 표본 수, 조회 오류 수, **표본당** 대기 이벤트 수를 적는다 |
 | `load_pressure` | 부하를 못 냈을 때의 응답 p50, 도착률 x 응답 시간(동시 요청 수의 근사), k6 VU 수. 앱이 느려서 VU가 다 찼는지 본다 |
