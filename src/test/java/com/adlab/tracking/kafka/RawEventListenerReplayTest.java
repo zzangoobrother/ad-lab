@@ -8,6 +8,7 @@ import static com.adlab.tracking.kafka.KafkaTestSupport.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeast;
@@ -19,9 +20,12 @@ import static org.mockito.Mockito.verify;
 import com.adlab.billing.LedgerRepository;
 import com.adlab.support.IntegrationTest;
 import com.adlab.tracking.TrackingTestData;
+import com.adlab.tracking.application.EventBatchProcessor;
 import com.adlab.tracking.application.EventIntake;
+import com.adlab.tracking.domain.AcceptedEvent;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -48,8 +52,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.listener.BatchMessageListener;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
-import org.springframework.kafka.listener.MessageListener;
 import org.springframework.kafka.test.utils.ContainerTestUtils;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -90,6 +94,9 @@ class RawEventListenerReplayTest {
 
     @MockitoSpyBean
     LedgerRepository ledger;
+
+    @MockitoSpyBean
+    EventBatchProcessor batchProcessor;
 
     // 앞 테스트가 남긴 메시지는 수신 기록이 비워졌으므로, 되감으면 새 메시지처럼 처리된다. 먼저 지운다
     @BeforeEach
@@ -143,9 +150,10 @@ class RawEventListenerReplayTest {
         served("imp-a", "imp-b");
         AtomicBoolean broken = new AtomicBoolean(true);
         List<String> attempts = failChargesOfFirstWhile(broken);
+        List<Integer> rolledBack = recordRolledBackBatches();
         try (Admin admin = admin()) {
             long first = KafkaTestSupport.endOffset(admin, SAME_PARTITION);
-            sendToSamePartition("a", "b");
+            sendToSamePartition(charge("a"), charge("b"));
             KafkaTestSupport.start(registry);
 
             assertStuck(admin, first, attempts);
@@ -158,6 +166,8 @@ class RawEventListenerReplayTest {
             broken.set(false);
 
             assertBothChargedOnce(first);
+            // 한 건만 전달된 poll로 우연히 통과한 것이 아니다
+            assertThat(rolledBack).contains(2);
         }
     }
 
@@ -167,15 +177,17 @@ class RawEventListenerReplayTest {
         served("imp-a", "imp-b");
         AtomicBoolean broken = new AtomicBoolean(true);
         List<String> attempts = failChargesOfFirstWhile(broken);
+        List<Integer> rolledBack = recordRolledBackBatches();
         // 같은 그룹의 두 번째 컨테이너. 첫 번째가 빠지면 모든 파티션을 넘겨받는다
         ConcurrentMessageListenerContainer<String, byte[]> second = factory.createContainer(TOPIC);
         second.setBeanName("second");
         second.getContainerProperties().setGroupId(GROUP);
-        second.getContainerProperties().setMessageListener((MessageListener<String, byte[]>) listener::onMessage);
+        second.getContainerProperties().setMessageListener((BatchMessageListener<String, byte[]>) listener::onMessages);
         try (Admin admin = admin()) {
             long first = KafkaTestSupport.endOffset(admin, SAME_PARTITION);
+            // 두 건이 한 poll에 함께 오도록 켜기 전에 보낸다
+            sendToSamePartition(charge("a"), charge("b"));
             KafkaTestSupport.start(registry);
-            sendToSamePartition("a", "b");
             // 두 번째가 들어오기 전에 첫 번째 컨테이너가 이 메시지에서 실패했음을 먼저 확인한다
             await().atMost(TIMEOUT).until(() -> !attempts.isEmpty());
             assertThat(attempts).noneMatch(thread -> thread.startsWith("second-"));
@@ -190,6 +202,7 @@ class RawEventListenerReplayTest {
             broken.set(false);
 
             assertBothChargedOnce(first);
+            assertThat(rolledBack).contains(2);
         } finally {
             second.stop();
         }
@@ -205,18 +218,43 @@ class RawEventListenerReplayTest {
             }
             return call.callRealMethod();
         }).when(ledger).insertCharge(anyString(), anyLong(), any(), anyString(), any());
+        // 묶음 저장도 실패해야 한다
+        doAnswer(call -> {
+            Collection<LedgerRepository.NewCharge> charges = call.getArgument(0);
+            if (broken.get() && charges.stream().anyMatch(charge -> "imp-a".equals(charge.impressionId()))) {
+                throw new DataAccessResourceFailureException("DB 연결 실패(테스트)");
+            }
+            return call.callRealMethod();
+        }).when(ledger).insertCharges(any(), any());
         return attempts;
     }
 
-    // key가 다르면 파티션이 갈릴 수 있으므로 파티션을 지정해 보낸다
-    private void sendToSamePartition(String... names) throws Exception {
+    /** 롤백된 묶음의 크기를 모은다. */
+    private List<Integer> recordRolledBackBatches() {
+        List<Integer> sizes = new CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            try {
+                return call.callRealMethod();
+            } catch (RuntimeException e) {
+                sizes.add(call.<List<?>>getArgument(0).size());
+                throw e;
+            }
+        }).when(batchProcessor).process(anyList());
+        return sizes;
+    }
+
+    private static AcceptedEvent charge(String name) {
+        return event("e-" + name, "imp-" + name, IMPRESSION);
+    }
+
+    // key가 다르면 파티션이 갈릴 수 있으므로 파티션을 지정해 보낸다. 다시 보내지 않으므로 건수가 정확하다
+    private void sendToSamePartition(AcceptedEvent... events) throws Exception {
         try (Producer<String, byte[]> producer = new KafkaProducer<>(
                 Map.of("bootstrap.servers", kafkaAdmin.getConfigurationProperties().get("bootstrap.servers")),
                 new StringSerializer(), new ByteArraySerializer())) {
-            for (String name : names) {
-                byte[] value = codec.encode(event("e-" + name, "imp-" + name, IMPRESSION));
-                producer.send(new ProducerRecord<>(TOPIC, SAME_PARTITION.partition(), "imp-" + name, value))
-                        .get(10, TimeUnit.SECONDS);
+            for (AcceptedEvent event : events) {
+                producer.send(new ProducerRecord<>(TOPIC, SAME_PARTITION.partition(), event.impressionId(),
+                        codec.encode(event))).get(10, TimeUnit.SECONDS);
             }
         }
     }
@@ -243,26 +281,32 @@ class RawEventListenerReplayTest {
 
     @Test
     @DisplayName("DB 오류가 두 번 나도 같은 메시지를 다시 처리하고 건너뛰지 않는다")
-    void retriesDatabaseErrors() {
+    void retriesDatabaseErrors() throws Exception {
         served("imp-1");
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("DB 연결 실패(테스트)");
         doThrow(failure).doThrow(failure).doCallRealMethod()
                 .when(ledger).insertCharge(anyString(), anyLong(), any(), anyString(), any());
-        KafkaTestSupport.start(registry);
+        doThrow(failure).doThrow(failure).doCallRealMethod()
+                .when(ledger).insertCharges(any(), any());
+        List<Integer> rolledBack = recordRolledBackBatches();
 
-        // 같은 key이므로 같은 파티션이다. 뒤의 메시지가 앞의 실패를 앞지를 수 없다
-        KafkaTestSupport.accept(intake, event("e-1", "imp-1", IMPRESSION));
-        KafkaTestSupport.accept(intake, event("e-2", "imp-1", START));
+        // 같은 key이므로 같은 파티션이다. 뒤의 메시지가 앞의 실패를 앞지를 수 없다.
+        // 두 건이 한 poll에 함께 오도록 켜기 전에 보낸다
+        sendToSamePartition(event("e-1", "imp-1", IMPRESSION), event("e-2", "imp-1", START));
+        KafkaTestSupport.start(registry);
 
         await().atMost(TIMEOUT).untilAsserted(() -> {
             assertThat(TrackingTestData.count(jdbc, "impression_event")).isEqualTo(2);
             assertThat(TrackingTestData.count(jdbc, "ledger")).isOne();
         });
         assertThat(TrackingTestData.state(jdbc, "e-1")).isEqualTo("CHARGED");
-        assertThat(TrackingTestData.count(jdbc, "event_receipt")).isGreaterThanOrEqualTo(2);
+        assertThat(TrackingTestData.count(jdbc, "event_receipt")).isEqualTo(2);
         assertThat(jdbc.sql("SELECT count(*) FROM event_receipt WHERE disposition = 'QUARANTINED'")
                 .query(Long.class).single()).isZero();
-        verify(ledger, atLeast(3)).insertCharge(anyString(), anyLong(), any(), anyString(), any());
+        // 두 번의 실패는 각각 묶음과 한 건 처리에서 일어나고, 세 번째 묶음이 성공한다
+        verify(ledger, atLeast(2)).insertCharge(anyString(), anyLong(), any(), anyString(), any());
+        verify(ledger, atLeast(3)).insertCharges(any(), any());
+        assertThat(rolledBack).containsExactly(2, 2);
     }
 
     private void served(String... impressionIds) {

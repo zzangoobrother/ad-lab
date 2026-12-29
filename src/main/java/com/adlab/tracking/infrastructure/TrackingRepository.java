@@ -7,7 +7,13 @@ import com.adlab.tracking.domain.ReceiptPosition;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -17,6 +23,28 @@ public class TrackingRepository {
 
     /** 결정 시점에 남긴 광고 조건 중 검증과 과금에 쓰는 값. */
     public record ServedSnapshot(Instant decidedAt, Instant playUntil, long cpmKrw, String billingPolicy) {
+    }
+
+    public record EventKey(String publisherId, String eventId) {
+
+        public static EventKey of(AcceptedEvent event) {
+            return new EventKey(event.publisherId(), event.eventId());
+        }
+    }
+
+    public record ImpressionKey(String impressionId, AdEventType type) {
+
+        public static ImpressionKey of(AcceptedEvent event) {
+            return new ImpressionKey(event.impressionId(), event.type());
+        }
+    }
+
+    /** 수신 기록 한 행. */
+    public record Receipt(ReceiptPosition position, Disposition disposition, String publisherId, String eventId,
+            byte[] rawPayload, String reason, Instant receivedAt) {
+    }
+
+    public record StateChange(EventKey key, Disposition state, String reason) {
     }
 
     private final JdbcClient jdbc;
@@ -162,8 +190,165 @@ public class TrackingRepository {
                 .update() == 1;
     }
 
+    // 아래는 묶음 처리용이다. 값을 배열로 넘겨 건수와 무관하게 SQL 한 번으로 끝낸다.
+    // 여러 행을 넣을 때는 키 순으로 넣어 트랜잭션끼리의 교착을 줄인다
+
+    public List<ReceiptPosition> findReceiptPositions(Collection<ReceiptPosition> positions) {
+        return jdbc.sql("""
+                        SELECT source_log, partition_no, log_offset FROM event_receipt
+                        WHERE (source_log, partition_no, log_offset) IN (
+                            SELECT * FROM unnest(CAST(:sourceLogs AS text[]), CAST(:partitions AS integer[]),
+                                                 CAST(:offsets AS bigint[])))
+                        """)
+                .param("sourceLogs", texts(positions, ReceiptPosition::sourceLog))
+                .param("partitions", positions.stream().mapToInt(ReceiptPosition::partition).toArray())
+                .param("offsets", positions.stream().mapToLong(ReceiptPosition::offset).toArray())
+                .query((rs, row) -> new ReceiptPosition(
+                        rs.getString("source_log"), rs.getInt("partition_no"), rs.getLong("log_offset")))
+                .list();
+    }
+
+    /** @return 실제로 넣은 행 수. 이미 있는 위치는 넣지 않는다 */
+    public int insertReceipts(List<Receipt> receipts) {
+        return jdbc.sql("""
+                        INSERT INTO event_receipt (source_log, partition_no, log_offset, disposition, publisher_id,
+                                                   event_id, raw_payload, reason, received_at)
+                        SELECT * FROM unnest(CAST(:sourceLogs AS text[]), CAST(:partitions AS integer[]),
+                                             CAST(:offsets AS bigint[]), CAST(:dispositions AS text[]),
+                                             CAST(:publisherIds AS text[]), CAST(:eventIds AS text[]),
+                                             CAST(:rawPayloads AS bytea[]), CAST(:reasons AS text[]),
+                                             CAST(:receivedAts AS timestamptz[]))
+                            AS r (source_log, partition_no, log_offset, disposition, publisher_id,
+                                  event_id, raw_payload, reason, received_at)
+                        ORDER BY source_log, partition_no, log_offset
+                        ON CONFLICT (source_log, partition_no, log_offset) DO NOTHING
+                        """)
+                .param("sourceLogs", texts(receipts, r -> r.position().sourceLog()))
+                .param("partitions", receipts.stream().mapToInt(r -> r.position().partition()).toArray())
+                .param("offsets", receipts.stream().mapToLong(r -> r.position().offset()).toArray())
+                .param("dispositions", texts(receipts, r -> r.disposition().name()))
+                .param("publisherIds", texts(receipts, Receipt::publisherId))
+                .param("eventIds", texts(receipts, Receipt::eventId))
+                .param("rawPayloads", receipts.stream().map(Receipt::rawPayload).toArray(byte[][]::new))
+                .param("reasons", texts(receipts, Receipt::reason))
+                .param("receivedAts", texts(receipts, r -> r.receivedAt().toString()))
+                .update();
+    }
+
+    /**
+     * {@link #insertIdentity}의 여러 건 처리. 입력에는 같은 ID가 두 번 없어야 한다.
+     *
+     * @return 이번에 선점한 ID
+     */
+    public Set<EventKey> insertIdentities(Collection<AcceptedEvent> events) {
+        return jdbc.sql("""
+                        INSERT INTO event_identity (publisher_id, event_id, payload_hash, impression_id, type,
+                                                    occurred_at, received_at, schema_version, state)
+                        SELECT e.*, 'PENDING_MATCH'
+                        FROM unnest(CAST(:publisherIds AS text[]), CAST(:eventIds AS text[]),
+                                    CAST(:payloadHashes AS text[]), CAST(:impressionIds AS text[]),
+                                    CAST(:types AS text[]), CAST(:occurredAts AS timestamptz[]),
+                                    CAST(:receivedAts AS timestamptz[]), CAST(:schemaVersions AS integer[]))
+                            AS e (publisher_id, event_id, payload_hash, impression_id, type,
+                                  occurred_at, received_at, schema_version)
+                        ORDER BY e.publisher_id, e.event_id
+                        ON CONFLICT (publisher_id, event_id) DO NOTHING
+                        RETURNING publisher_id, event_id
+                        """)
+                .param("publisherIds", texts(events, AcceptedEvent::publisherId))
+                .param("eventIds", texts(events, AcceptedEvent::eventId))
+                .param("payloadHashes", texts(events, AcceptedEvent::payloadHash))
+                .param("impressionIds", texts(events, AcceptedEvent::impressionId))
+                .param("types", texts(events, e -> e.type().name()))
+                .param("occurredAts", texts(events, e -> e.occurredAt().toString()))
+                .param("receivedAts", texts(events, e -> e.receivedAt().toString()))
+                .param("schemaVersions", events.stream().mapToInt(AcceptedEvent::schemaVersion).toArray())
+                .query((rs, row) -> new EventKey(rs.getString("publisher_id"), rs.getString("event_id")))
+                .set();
+    }
+
+    public Map<EventKey, String> findPayloadHashes(Collection<EventKey> keys) {
+        return jdbc.sql("""
+                        SELECT publisher_id, event_id, payload_hash FROM event_identity
+                        WHERE (publisher_id, event_id) IN (
+                            SELECT * FROM unnest(CAST(:publisherIds AS text[]), CAST(:eventIds AS text[])))
+                        """)
+                .param("publisherIds", texts(keys, EventKey::publisherId))
+                .param("eventIds", texts(keys, EventKey::eventId))
+                .query((rs, row) -> Map.entry(
+                        new EventKey(rs.getString("publisher_id"), rs.getString("event_id")),
+                        rs.getString("payload_hash")))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    public void updateStates(List<StateChange> changes) {
+        jdbc.sql("""
+                        UPDATE event_identity i SET state = c.state, reason = c.reason
+                        FROM unnest(CAST(:publisherIds AS text[]), CAST(:eventIds AS text[]),
+                                    CAST(:states AS text[]), CAST(:reasons AS text[]))
+                            AS c (publisher_id, event_id, state, reason)
+                        WHERE i.publisher_id = c.publisher_id AND i.event_id = c.event_id
+                        """)
+                .param("publisherIds", texts(changes, c -> c.key().publisherId()))
+                .param("eventIds", texts(changes, c -> c.key().eventId()))
+                .param("states", texts(changes, c -> c.state().name()))
+                .param("reasons", texts(changes, StateChange::reason))
+                .update();
+    }
+
+    /** 결정이 있는 노출만 담는다. */
+    public Map<String, ServedSnapshot> findServedSnapshots(Collection<String> impressionIds) {
+        return jdbc.sql("""
+                        SELECT s.impression_id, d.decided_at, d.play_until, s.cpm_krw, s.billing_policy
+                        FROM served_ad s JOIN ad_decision d ON d.decision_id = s.decision_id
+                        WHERE s.impression_id = ANY(CAST(:impressionIds AS text[]))
+                        """)
+                .param("impressionIds", impressionIds.toArray(String[]::new))
+                .query((rs, row) -> Map.entry(rs.getString("impression_id"), new ServedSnapshot(
+                        rs.getObject("decided_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("play_until", OffsetDateTime.class).toInstant(),
+                        rs.getLong("cpm_krw"),
+                        rs.getString("billing_policy"))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /**
+     * {@link #insertImpressionEvent}의 여러 건 처리. 입력에는 같은 (노출, 종류)가 두 번 없어야 한다.
+     *
+     * @return 이번에 넣은 (노출, 종류)
+     */
+    public Set<ImpressionKey> insertImpressionEvents(Collection<AcceptedEvent> events) {
+        return jdbc.sql("""
+                        INSERT INTO impression_event (impression_id, type, occurred_at, publisher_id, event_id)
+                        SELECT * FROM unnest(CAST(:impressionIds AS text[]), CAST(:types AS text[]),
+                                             CAST(:occurredAts AS timestamptz[]), CAST(:publisherIds AS text[]),
+                                             CAST(:eventIds AS text[]))
+                            AS e (impression_id, type, occurred_at, publisher_id, event_id)
+                        ORDER BY impression_id, type
+                        ON CONFLICT (impression_id, type) DO NOTHING
+                        RETURNING impression_id, type
+                        """)
+                .param("impressionIds", texts(events, AcceptedEvent::impressionId))
+                .param("types", texts(events, e -> e.type().name()))
+                .param("occurredAts", texts(events, e -> e.occurredAt().toString()))
+                .param("publisherIds", texts(events, AcceptedEvent::publisherId))
+                .param("eventIds", texts(events, AcceptedEvent::eventId))
+                .query((rs, row) -> new ImpressionKey(
+                        rs.getString("impression_id"), AdEventType.valueOf(rs.getString("type"))))
+                .set();
+    }
+
     public long nextSyncOffset() {
         return jdbc.sql("SELECT nextval('sync_receipt_offset')").query(Long.class).single();
+    }
+
+    // 시각의 배열은 ISO-8601 문자열로 넘기고 SQL에서 timestamptz[]로 바꾼다
+    private static <T> String[] texts(Collection<T> values, Function<T, String> field) {
+        return values.stream().map(field).toArray(String[]::new);
     }
 
     // PostgreSQL JDBC 드라이버는 Instant를 직접 받지 않는다

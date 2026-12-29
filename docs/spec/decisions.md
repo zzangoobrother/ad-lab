@@ -22,6 +22,7 @@ Redis는 DB 후보 조회가 병목이라는 측정이 나온 뒤에만 넣는�
 | 수락 방식 | V1과 V2를 따로 구현 | `adlab.intake=sync\|kafka` 하나로 전환 | 같은 처리 코드로 비교한다 |
 | pending·quarantine 표 | 별도 표 | `event_identity.state`와 `event_receipt.disposition` | 상태가 한 곳에만 있어 어긋나지 않는다 |
 | partition checkpoint | P0 | 아직 안 함 | 일별 마감에만 쓰인다 |
+| worker 처리 단위 | V2는 메시지마다 트랜잭션, 50~100건 묶음은 V3 비교 후보 | 한 건씩 → 묶음(최대 200). 실패하면 롤백하고 한 건씩 | 한 건씩 처리하면 SQL 왕복에 시간을 써 1,000 EPS도 따라가지 못했다([계획](../superpowers/plans/2026-12-29-worker-batch.md)) |
 | 부하 목표 | 5k RPS, 30k EPS | 광고 결정 100→500→1,000 RPS, 이벤트 500→1,000→3,000 EPS. 여유가 있으면 더 올린다 | M2 Pro 16GB, Docker CPU 5개·메모리 5.8GB에서 부하 발생기까지 함께 돈다 |
 
 ## 미매칭(PENDING_MATCH)이 생기는 조건

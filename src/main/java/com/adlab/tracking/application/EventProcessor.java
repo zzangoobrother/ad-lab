@@ -13,9 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,8 +35,28 @@ public class EventProcessor {
     private static final String SUPPORTED_BILLING_POLICY = "CPM_V1";
     private static final String CURRENCY = "KRW";
 
-    private record Resolution(Disposition disposition, String reason) {
+    /** @param rawPayload 수신 기록에 남길 원문. 남기지 않으면 {@code null} */
+    record Resolution(Disposition disposition, String reason, byte[] rawPayload) {
+
+        Resolution(Disposition disposition, String reason) {
+            this(disposition, reason, null);
+        }
     }
+
+    /**
+     * 원장과 노출 이벤트를 쓰기 전의 판정.
+     *
+     * @param resolution 여기서 끝나면 그 결과, 이어서 저장해야 하면 {@code null}
+     * @param snapshot 이어서 저장할 때 쓰는 결정 스냅샷
+     */
+    record Screening(Resolution resolution, ServedSnapshot snapshot) {
+
+        private static Screening done(Disposition disposition, String reason) {
+            return new Screening(new Resolution(disposition, reason), null);
+        }
+    }
+
+    static final Resolution CHARGE_MISMATCH = new Resolution(Disposition.QUARANTINED, "CHARGE_MISMATCH");
 
     private final TrackingRepository tracking;
     private final LedgerRepository ledger;
@@ -56,19 +78,11 @@ public class EventProcessor {
             if (tracking.receiptExists(position)) {
                 return Disposition.REPLAYED;
             }
-            Resolution resolution;
-            byte[] rawPayload = null;
-            if (tracking.insertIdentity(event)) {
-                resolution = settle(event);
-            } else if (tracking.findPayloadHash(event.publisherId(), event.eventId()).equals(event.payloadHash())) {
-                resolution = new Resolution(Disposition.DUPLICATE, null);
-            } else {
-                // 기존 식별 정보는 그대로 두므로, 충돌한 내용은 수신 기록에 남긴다
-                resolution = new Resolution(Disposition.QUARANTINED, "PAYLOAD_CONFLICT");
-                rawPayload = event.canonicalPayload().getBytes(StandardCharsets.UTF_8);
-            }
+            Resolution resolution = tracking.insertIdentity(event)
+                    ? settle(event)
+                    : resend(tracking.findPayloadHash(event.publisherId(), event.eventId()), event);
             if (!tracking.insertReceipt(position, resolution.disposition(), event.publisherId(), event.eventId(),
-                    rawPayload, resolution.reason(), event.receivedAt())) {
+                    resolution.rawPayload(), resolution.reason(), event.receivedAt())) {
                 // 확인한 뒤에 같은 위치를 다른 트랜잭션이 먼저 커밋했다. 여기서 한 일은 모두 버린다
                 status.setRollbackOnly();
                 return Disposition.REPLAYED;
@@ -82,8 +96,7 @@ public class EventProcessor {
 
     /** 이벤트로 해석할 수 없는 수신을 원문 그대로 격리한다. 같은 위치는 한 번만 남는다. */
     public void quarantineRaw(byte[] raw, String reason, ReceiptPosition position) {
-        // text 열은 NUL을 담지 못한다. 그대로 넣으면 저장에 계속 실패해 파티션이 막힌다
-        String storable = reason == null ? null : reason.replace('\u0000', '?');
+        String storable = storable(reason);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         boolean inserted = transaction.execute(status ->
                 tracking.insertReceipt(position, Disposition.QUARANTINED, null, null, raw, storable, now));
@@ -101,42 +114,84 @@ public class EventProcessor {
         return resolution;
     }
 
-    // 시각 검증의 기준은 처리 시각이 아니라 받은 시각이다. 적체된 이벤트도 같은 결과가 나온다
+    // 원장을 먼저 쓰고 노출 이벤트를 나중에 쓴다. 격리하는 경우에 노출 이벤트가 남지 않게 하기 위해서다.
+    // 새 처리, 묶음 처리, 재처리가 모두 이 순서를 따르므로 서로 교착하지 않는다
     private Resolution resolve(AcceptedEvent event) {
-        if (event.occurredAt().isAfter(event.receivedAt().plus(CLOCK_SKEW))) {
-            return new Resolution(Disposition.QUARANTINED, "FUTURE_OCCURRED_AT");
+        Screening screening = screen(event, tracking::findServedSnapshot);
+        if (screening.resolution() != null) {
+            return screening.resolution();
         }
-        Optional<ServedSnapshot> found = tracking.findServedSnapshot(event.impressionId());
+        if (event.type() == AdEventType.IMPRESSION) {
+            return charge(event, screening.snapshot());
+        }
+        return metric(tracking.insertImpressionEvent(event));
+    }
+
+    private Resolution charge(AcceptedEvent event, ServedSnapshot snapshot) {
+        boolean charged = ledger.insertCharge(event.impressionId(), snapshot.cpmKrw(), businessDate(event),
+                snapshot.billingPolicy(), clock.instant());
+        // business_date는 비교하지 않는다. 같은 노출의 이벤트가 자정 앞뒤로 다를 수 있고 먼저 과금한 것이 기준이다
+        if (!charged && !ledger.findCharge(event.impressionId()).equals(expectedCharge(snapshot))) {
+            return CHARGE_MISMATCH;
+        }
+        tracking.insertImpressionEvent(event);
+        return charged(charged);
+    }
+
+    // 여기부터는 한 건 처리와 묶음 처리가 함께 쓰는 판정이다. DB를 쓰지 않는다
+
+    /**
+     * 시각, 결정 스냅샷, 과금 정책을 확인한다. 미래 시각이면 스냅샷을 조회하지 않는다.
+     * 시각 검증의 기준은 처리 시각이 아니라 받은 시각이다. 적체된 이벤트도 같은 결과가 나온다.
+     */
+    static Screening screen(AcceptedEvent event, Function<String, Optional<ServedSnapshot>> snapshots) {
+        if (event.occurredAt().isAfter(event.receivedAt().plus(CLOCK_SKEW))) {
+            return Screening.done(Disposition.QUARANTINED, "FUTURE_OCCURRED_AT");
+        }
+        Optional<ServedSnapshot> found = snapshots.apply(event.impressionId());
         if (found.isEmpty()) {
-            return new Resolution(Disposition.PENDING_MATCH, null);
+            return Screening.done(Disposition.PENDING_MATCH, null);
         }
         ServedSnapshot snapshot = found.get();
         if (event.occurredAt().isBefore(snapshot.decidedAt().minus(CLOCK_SKEW))
                 || event.occurredAt().isAfter(snapshot.playUntil().plus(CLOCK_SKEW))) {
-            return new Resolution(Disposition.QUARANTINED, "OUTSIDE_PLAY_WINDOW");
+            return Screening.done(Disposition.QUARANTINED, "OUTSIDE_PLAY_WINDOW");
         }
-        if (event.type() == AdEventType.IMPRESSION) {
-            return charge(event, snapshot);
+        if (event.type() == AdEventType.IMPRESSION && !SUPPORTED_BILLING_POLICY.equals(snapshot.billingPolicy())) {
+            return Screening.done(Disposition.QUARANTINED, "UNSUPPORTED_BILLING_POLICY");
         }
-        return new Resolution(tracking.insertImpressionEvent(event)
-                ? Disposition.METRIC_ONLY : Disposition.BUSINESS_DUPLICATE, null);
+        return new Screening(null, snapshot);
     }
 
-    // 원장을 먼저 쓰고 노출 이벤트를 나중에 쓴다. 격리하는 경우에 노출 이벤트가 남지 않게 하기 위해서다.
-    // 새 처리와 재처리가 모두 이 순서를 따르므로 서로 교착하지 않는다
-    private Resolution charge(AcceptedEvent event, ServedSnapshot snapshot) {
-        if (!SUPPORTED_BILLING_POLICY.equals(snapshot.billingPolicy())) {
-            return new Resolution(Disposition.QUARANTINED, "UNSUPPORTED_BILLING_POLICY");
+    /** 이미 있는 이벤트 ID를 다시 받은 결과. */
+    static Resolution resend(String existingHash, AcceptedEvent event) {
+        if (existingHash.equals(event.payloadHash())) {
+            return new Resolution(Disposition.DUPLICATE, null);
         }
-        // 노출 1회 금액(milli-KRW)은 CPM(원)과 같은 값이다
-        boolean charged = ledger.insertCharge(event.impressionId(), snapshot.cpmKrw(),
-                event.occurredAt().atZone(BUSINESS_ZONE).toLocalDate(), snapshot.billingPolicy(), clock.instant());
-        // business_date는 비교하지 않는다. 같은 노출의 이벤트가 자정 앞뒤로 다를 수 있고 먼저 과금한 것이 기준이다
-        if (!charged && !ledger.findCharge(event.impressionId())
-                .equals(new Charge(snapshot.cpmKrw(), CURRENCY, snapshot.billingPolicy()))) {
-            return new Resolution(Disposition.QUARANTINED, "CHARGE_MISMATCH");
-        }
-        tracking.insertImpressionEvent(event);
-        return new Resolution(charged ? Disposition.CHARGED : Disposition.BUSINESS_DUPLICATE, null);
+        // 기존 식별 정보는 그대로 두므로, 충돌한 내용은 수신 기록에 남긴다
+        return new Resolution(Disposition.QUARANTINED, "PAYLOAD_CONFLICT",
+                event.canonicalPayload().getBytes(StandardCharsets.UTF_8));
+    }
+
+    static LocalDate businessDate(AcceptedEvent event) {
+        return event.occurredAt().atZone(BUSINESS_ZONE).toLocalDate();
+    }
+
+    // 노출 1회 금액(milli-KRW)은 CPM(원)과 같은 값이다
+    static Charge expectedCharge(ServedSnapshot snapshot) {
+        return new Charge(snapshot.cpmKrw(), CURRENCY, snapshot.billingPolicy());
+    }
+
+    static Resolution charged(boolean chargedNow) {
+        return new Resolution(chargedNow ? Disposition.CHARGED : Disposition.BUSINESS_DUPLICATE, null);
+    }
+
+    static Resolution metric(boolean inserted) {
+        return new Resolution(inserted ? Disposition.METRIC_ONLY : Disposition.BUSINESS_DUPLICATE, null);
+    }
+
+    // text 열은 NUL을 담지 못한다. 그대로 넣으면 저장에 계속 실패해 파티션이 막힌다
+    static String storable(String reason) {
+        return reason == null ? null : reason.replace('\u0000', '?');
     }
 }

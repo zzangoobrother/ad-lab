@@ -45,3 +45,4 @@ management:
 #   adlab.clients.<clientId> (X-Client-Token 값)
 #   adlab.ops.token (X-Ops-Token 값. 비우면 운영 API가 모두 401, 클라이언트 토큰과 같으면 기동 실패)
 # 선택: adlab.serving.budget(200ms), play-window(15m), receive-window(7d), db-concurrency(16)
+# 선택: adlab.kafka.max-batch(200, 1~1000. worker가 한 트랜잭션으로 처리하는 메시지 수)

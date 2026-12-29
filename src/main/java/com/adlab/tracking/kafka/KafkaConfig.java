@@ -63,6 +63,8 @@ class KafkaConfig {
         config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         // 지운 토픽을 consumer가 기본 파티션 수로 다시 만들지 않게 한다
         config.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, false);
+        // 한 번에 읽은 것이 한 트랜잭션이 된다. 차기를 기다리지는 않는다(fetch.min.bytes 기본값 1)
+        config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, settings.maxBatch());
 
         var factory = new ConcurrentKafkaListenerContainerFactory<String, byte[]>();
         var consumers = new DefaultKafkaConsumerFactory<String, byte[]>(
@@ -73,7 +75,8 @@ class KafkaConfig {
         factory.setConsumerFactory(consumers);
         factory.setConcurrency(settings.concurrency());
         factory.setAutoStartup(properties.getListener().isAutoStartup());
-        factory.getContainerProperties().setAckMode(AckMode.RECORD);
+        factory.setBatchListener(true);
+        factory.getContainerProperties().setAckMode(AckMode.BATCH);
 
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(
                 new FixedBackOff(settings.retryInterval().toMillis(), FixedBackOff.UNLIMITED_ATTEMPTS));
