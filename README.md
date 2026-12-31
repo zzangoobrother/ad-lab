@@ -4,6 +4,14 @@
 
 **노출 하나에는 한 번만 과금한다.**
 
+## 한눈에 보기
+
+![위쪽은 구조, 아래쪽은 처리 순서다. 재생기가 serving에 광고 결정을 요청하면 serving은 남는 자리만 DSP에 묻고, 결정과 단가를 PostgreSQL에 커밋한 뒤 광고, 노출 ID, 추적 토큰을 준다. 재생기가 보낸 노출 이벤트는 collector가 토큰을 확인한 뒤 Kafka에 저장하고 확인을 받은 뒤 202로 답한다. worker는 묶음으로 읽어 분류, 과금, 처리한 위치를 PostgreSQL에 한 트랜잭션으로 커밋한 다음 offset을 커밋한다. 두 커밋 사이에 죽으면 같은 메시지를 다시 읽지만, 처리한 위치가 DB에 있어 원장은 늘지 않는다.](docs/images/overview.svg)
+
+위의 구조와 아래의 처리 순서는 같은 번호를 쓴다. `serving`, `collector`, `worker`는 한 jar의 역할이며 설정 `adlab.roles`로 켠다. 기본은 한 프로세스가 모두 맡는다.
+
+Kafka 전달은 at-least-once다. 같은 메시지를 다시 읽는 것은 막지 않고, 다시 읽어도 원장이 늘지 않게 한다. 중복은 세 겹으로 거른다. 수신 위치(토픽, 파티션, offset), 발행자별 이벤트 ID, 노출당 `CHARGE` 1건 제약이다.
+
 ## 푸는 문제
 
 재생기는 광고를 보여 준 뒤 "노출됐다"는 이벤트를 보낸다. 이 이벤트는 그대로 믿고 한 번씩 더하면 안 된다.
@@ -20,57 +28,6 @@
 - 처리에 실패한 메시지는 건너뛰지 않는다. DB에 커밋한 뒤에 offset을 커밋한다([ADR 0004](docs/adr/0004-never-skip-failed-messages.md)).
 
 **결과:** 초당 3,000건의 이벤트를 걸자 worker가 밀려, 원장이 초당 647건씩 늘었고 마지막 응답 뒤 81.0초가 더 걸렸다. 시간의 대부분이 DB와 Kafka의 응답 대기임을 확인하고, 메시지를 묶어 처리하게 고쳐 같은 조건에서 다시 쟀다. 원장 증가는 초당 2,724건(4.2배 이상), 과금 완료는 0.2초가 됐다. 묶음 처리는 들어오는 속도를 따라갔으므로 새 처리 한계는 재지 못했다. 한편 광고 결정은 초당 1,000건 목표를 온전히 만족하지 못했다. 노트북 한 대의 값이며 운영 성능이 아니다([전후 측정](docs/performance/2026-12-30-worker-batch.md)).
-
-## 구성
-
-```mermaid
-flowchart LR
-    player["재생기"] -->|"광고 결정"| serving
-    player -->|"재생 이벤트"| collector
-    subgraph app["광고 앱 (역할을 나눠 실행 가능)"]
-        serving["serving<br/>결정"]
-        collector["collector<br/>수락"]
-        worker["worker<br/>분류·과금"]
-    end
-    dsp["가짜 DSP"]
-    kafka[["Kafka"]]
-    db[("PostgreSQL")]
-    serving --> db
-    serving -->|"남는 자리 입찰"| dsp
-    collector -->|"저장 확인 뒤 202"| kafka
-    kafka --> worker
-    worker --> db
-```
-
-`serving`, `collector`, `worker`는 한 jar의 역할이며 설정 `adlab.roles`로 켠다. 기본은 한 프로세스가 모두 맡는다.
-
-## 노출 하나가 한 번만 과금되기까지
-
-```mermaid
-sequenceDiagram
-    participant P as 재생기
-    participant S as serving
-    participant C as collector
-    participant K as Kafka
-    participant W as worker
-    participant D as PostgreSQL
-    P->>S: 광고 결정 요청
-    S->>D: 결정과 광고 조건 커밋
-    S-->>P: 광고, impressionId, 추적 토큰
-    P->>C: 노출 이벤트와 토큰
-    C->>C: 토큰 서명·기한 확인
-    C->>K: 이벤트 저장
-    K-->>C: 저장 확인
-    C-->>P: 202 ACCEPTED
-    K->>W: 메시지 묶음
-    W->>D: 분류, CHARGE, 수신 위치를 한 트랜잭션으로 커밋
-    W->>K: offset 커밋
-    Note over W,K: DB 커밋 뒤 offset 커밋 전에 죽으면
-    K->>W: 같은 메시지를 다시 전달
-    W->>D: 수신 위치가 이미 있음 (REPLAYED, 원장 변화 없음)
-```
-
-Kafka 전달은 at-least-once다. 같은 메시지를 다시 읽는 것은 막지 않고, 다시 읽어도 원장이 늘지 않게 한다. 중복은 세 겹으로 거른다. 수신 위치(토픽, 파티션, offset), 발행자별 이벤트 ID, 노출당 `CHARGE` 1건 제약이다.
 
 ## 결과
 
