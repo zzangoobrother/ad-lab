@@ -6,12 +6,13 @@
 
 | 항목 | 값 |
 |---|---|
-| 자동 테스트 | 409건(앱 393건, mock-dsp 16건). 실패 0, 오류 0, 건너뜀 0 |
-| 실행 | 2027-01-01 02:38\~02:40(KST), 새로 clone한 폴더에서 `./gradlew test`. 그 뒤로는 문서만 바뀐다 |
-| 측정 도구의 파이썬 단위 테스트 | 82건 통과(2027-01-01, `bench/`에서 `python3 -m unittest`) |
+| 자동 테스트 | 503건(앱 487건, mock-dsp 16건). 실패 0, 오류 0, 건너뜀 0 |
+| 실행 | 2027-01-01 15:56\~15:59(KST), 소스만 빈 폴더에 복사해 `./gradlew test`. 그 뒤로는 문서만 바뀐다 |
+| 측정 도구의 파이썬 단위 테스트 | 143건 통과(2027-01-01, `bench/`에서 `python3 -m unittest`) |
+| 일별 마감(원장 100만 건) | 2.55초(3회의 중앙값). 처음 측정에서는 600초 안에 끝나지 않아 고친 뒤 다시 쟀다([측정](performance/2027-01-daily-settlement.md#결론)) |
 
 - 통합 테스트는 Testcontainers의 PostgreSQL과 Kafka를 쓴다.
-- worker를 강제로 끝내는 시험은 자동 테스트에 없다. [측정](performance/2026-12-30-worker-batch.md#강제-종료)에서 확인했다.
+- worker를 강제로 끝내는 시험은 자동 테스트에 없다. [묶음 처리 측정](performance/2026-12-30-worker-batch.md#강제-종료)과 [정산 측정](performance/2027-01-daily-settlement.md#강제-종료)에서 확인했다.
 
 ## 2. 불변식
 
@@ -31,12 +32,18 @@
 | 한 세션의 한 광고 구간에 결정은 하나 | `ux_decision_break` | `SchemaTest.rejectsSecondDecisionForBreak`, `AdDecisionConcurrencyTest.sameRequestConcurrently`, `AdDecisionApiTest.retryReturnsSameBody` |
 | 저장 직전에 바뀐 조건의 광고는 내보내지 않는다 | 잠금과 재확인(`AdDecisionService`) | `DecisionGuardTest.pausedCampaign`, `DecisionGuardTest.changedPrice`, `DecisionGuardTest.unapprovedCreative`, `DecisionGuardTest.shrunkPlacement` |
 | 변조·만료된 토큰이나 다른 노출의 토큰은 받지 않는다 | HMAC 서명, 수신 기한, 노출 ID 확인 | `TrackingTokenCodecTest.rejectsAnySingleCharacterChange`, `AdEventApiTest.invalidTokens` |
+| 원장 한 행은 많아야 한 정산에 들어간다 | `billing_statement_entry`의 기본 키 | `SchemaTest.rejectsSecondAssignmentOfEntry`, `SettlementConcurrencyTest.sameDateConcurrently`, `DailySettlementTest.lateChargesAndAdjustments` |
+| 아직 처리하지 않은 메시지가 토픽에 남아 있으면 마감하지 않는다(이미 지워진 것은 확인 후 마감) | 기준 위치까지의 수신 기록 수(`DailySettlement`) | `DailySettlementTest.holdsUnprocessed`, `DailySettlementTest.holdsWhenSnapshotHasWaiting`, `DailySettlementTest.holdsWhenCountTimesOut`, `SettlementFlowTest.settlesThroughKafka` |
+| 확정한 정산은 바뀌지 않는다 | 정산 네 표의 수정·삭제 차단 트리거 | `SchemaTest.rejectsMutationOfSettlementTables`, `DailySettlementTest.returnsStoredStatement`, `OpsSettlementApiTest.finalizes` |
+| 늦은 과금과 정정은 다음 정산에 한 번 들어간다 | 배정되지 않은 원장 행을 모두 배정 | `DailySettlementTest.lateChargesAndAdjustments`, `SettlementConcurrencyTest.lateCommitOfSmallerId` |
+| 과금에 영향이 있는 미해결 기록은 확인해야 마감한다 | 확인 토큰(`billing_unresolved_receipt`) | `SettlementReviewTest.summarizesIssues`, `SettlementReviewTest.mismatchNeedsReview`, `SettlementReviewTest.rejectsTokenAfterNewIssue`, `SettlementReviewTest.chargedImpressionNeedsNoReview` |
+| 원 단위 반올림은 총액에 한 번만 한다 | `DailySettlement`, `ck_billing_statement_rounding` | `DailySettlementTest.roundsTotalOnce`, `DailySettlementTest.roundsHalfUp`, `SchemaTest.rejectsInconsistentStatement` |
 
 확인의 빈 곳은 다음과 같다.
 
 - **결정만으로 과금하지 않음:** 광고가 채워진 결정 직후에 원장이 비어 있는지를 바로 확인하는 테스트는 없다. 위 테스트는 노출이 아닌 이벤트는 과금하지 않는다는 것, 광고가 없으면 원장이 없다는 것까지 본다.
 - **원장 금액:** 금액이 `served_ad`의 단가와 같다는 것은 DB 제약이 아니다.
-- **원장 수정 차단:** `TRUNCATE`는 트리거가 막지 않는다. 확인하는 테스트도 없다.
+- **원장 수정 차단:** `TRUNCATE`는 트리거가 막지 않는다. 정산 표도 같다. 확인하는 테스트도 없다.
 - **202:** producer의 `acks=all`, idempotence 설정 값을 단언하는 테스트는 없다.
 - **건너뛰지 않음:** 테스트가 넣는 실패는 DB 오류와 토픽 ID 조회 실패다. 모든 예외를 다시 시도하게 한 분류 설정을 다른 예외로 확인하는 테스트는 없다.
 
@@ -59,6 +66,15 @@
 | consumer group offset을 처음으로 되돌림 | 원장 건수와 합계 그대로 | `RawEventListenerReplayTest.keepsLedgerAfterRewind` |
 | 토픽을 다시 만듦 | 새 노출 과금 | `TopicRecreationTest.chargesAfterRecreatedWhileStopped`, `TopicRecreationTest.chargesAfterRecreatedWhileRunning` |
 | 원장 저장 실패 | 수신·식별 기록도 남지 않음 | `EventProcessorTest.rollsBackWhenLedgerInsertFails` |
+| 같은 날짜를 8개가 동시에 마감 | 정산 1건, 같은 결과 | `SettlementConcurrencyTest.sameDateConcurrently` |
+| 위치를 읽은 뒤 앞 날짜가 더 뒤의 위치로 마감됨 | 위치를 다시 읽고 마감 | `SettlementConcurrencyTest.rereadsStaleCutoff` |
+| 위치를 읽는 사이 더 이른 업무일의 과금이 들어옴 | 순서를 다시 판정해 거절 | `SettlementConcurrencyTest.earlierChargeArrives` |
+| 마감 중간의 쓰기 실패 | 아무것도 남지 않고 다시 부르면 성공 | `SettlementConcurrencyTest.rollsBackAll`, `SettlementReviewTest.rollsBackIssues` |
+| 작은 번호의 원장 행이 마감 뒤에 커밋됨 | 다음 정산의 늦은 과금 | `SettlementConcurrencyTest.lateCommitOfSmallerId` |
+| 마감이 잠금을 기다림 | 먼저 확정한 결과를 돌려주거나 `IN_PROGRESS`. 5초 넘게 기다려도 연결 유지 | `SettlementConcurrencyTest.returnsStatementCommittedWhileWaiting`, `SettlementConcurrencyTest.ShortLockTimeout.inProgress`, `SettlementConcurrencyTest.waitsLongerThanSocketTimeout` |
+| 처리하기 전에 메시지가 지워짐 | 건수를 알려 주고 확인해야 마감 | `SettlementReviewTest.countsLostMessages`, `DailySettlementTest.countsNewPartitionFromZero`, `SettlementFlowTest.settlesThroughKafka` |
+| 정산 사이에 토픽이 교체됨 | 확인해야 마감 | `SettlementReviewTest.replacedTopic`, `SettlementReviewTest.rejectsTokenAfterTopicChangesAgain` |
+| 마감 때 broker가 답하지 않거나 위치를 읽는 사이 토픽이 바뀜 | 위치 읽기 실패 | `KafkaLogPositionsTest.failsWhenBrokerDoesNotAnswer`, `KafkaLogPositionsTest.failsWhenTopicIsRecreatedDuringRead` |
 
 "토픽을 다시 만듦"의 테스트가 통과해도 worker를 켠 채 다시 만드는 모든 경우를 보장하지는 않는다([ADR 0008](adr/0008-receipt-position-with-topic-id.md)).
 
@@ -71,10 +87,14 @@
 | 수락 방식 | 1,000 EPS까지는 요청 안에서 처리해도 충분했다. 3,000 EPS에서는 그 방식이 계획한 부하를 받지 못했다 | [M1](performance/2027-01-core-flow.md#m1-수락-방식) |
 | 광고 결정 | 750 RPS까지 503 없음(p99 63ms). 1,000 RPS에서 503 1.1%, 약 80%가 DSP를 못 부름 | [M2a](performance/2027-01-core-flow.md#m2a-광고-결정의-처리-한계) |
 | DSP 500ms 지연(500 RPS) | p99는 격리 끔 111ms, 켬 22ms. 503은 양쪽 모두 0% | [M2b](performance/2027-01-core-flow.md#m2b-dsp-장애-격리-500-rps) |
+| 일별 마감 | 원장 10만 건 0.23초, 100만 건 2.55초, 100만 건을 마감한 위의 새 100만 건 3.92초 | [측정](performance/2027-01-daily-settlement.md#측정) |
+| 3,000 EPS를 받는 중의 100만 건 마감 | 5.58초, 누락·중복 0 | [측정](performance/2027-01-daily-settlement.md#측정) |
+| 100만 건 배정 도중 `kill -9` | 다시 마감하면 행 단위 검산 차이 0건, 금액 차이 0(3회) | [강제 종료](performance/2027-01-daily-settlement.md#강제-종료) |
+| 적체 20만 건 처리 속도(중복 없음, consumer 3개). 정산 추가 전 → 후 | 23,241 → 23,152건/초. 차이를 확인하지 못했다 | [처리 속도](performance/2027-01-daily-settlement.md#처리-속도의-전후) |
 | worker 묶음 처리(3,000 EPS, consumer 3개) | 원장 증가 647 → 2,724건/초(4.2배 이상, 새 한계는 재지 못함), 과금 완료 81.0 → 0.2초 | [묶음 처리](performance/2026-12-30-worker-batch.md) |
 | worker 강제 종료(3,000 EPS, 3회) | 누락·중복·예상 밖 과금·금액 오류 0 | [강제 종료](performance/2026-12-30-worker-batch.md#강제-종료) |
 
-강제 종료의 정답은 "202를 받았거나 토픽에 남은 노출"이다. 종료 직전에 관측한 적체는 50\~55건이었고, 묶음 트랜잭션 도중에 죽었는지는 알 수 없다.
+묶음 처리의 강제 종료는 정답이 "202를 받았거나 토픽에 남은 노출"이다. 종료 직전에 관측한 적체는 50\~55건이었고, 묶음 트랜잭션 도중에 죽었는지는 알 수 없다.
 
 ## 5. 리뷰와 테스트에서 찾아 고친 것
 
@@ -116,6 +136,21 @@
 - **다시 확인:** `bench/`의 파이썬 단위 테스트
 - 근거: [리뷰 기록](ai-review-log.md) "Task 8"
 
+### 5.6 큰 원장의 마감이 끝나지 않음
+
+- **증상:** 기능 테스트와 리뷰를 거친 코드였지만 측정에서 원장 100만 건의 마감이 3회 모두 600초 안에 끝나지 않았다. 10만 건은 28.5초였다.
+- **원인:** 배정 표가 비었다는 통계가 있으면 원장 한 행마다 배정 표를 훑는 실행 계획이 나왔다. 같은 SQL이 그 표를 채우므로 시간이 건수의 제곱으로 늘었다. `EXPLAIN ANALYZE`로 확인했다.
+- **고친 방법:** 자기가 채우는 표를 조회하는 INSERT 두 개의 앞뒤에서만 중첩 반복을 끈다.
+- **다시 확인:** `DailySettlementTest.assignsFastWithEmptyTableStatistics`(10만 건이 30.6초에서 0.48초), 같은 조건과 기준의 재측정
+- 근거: [처음 측정의 실패](performance/2027-01-daily-settlement.md#처음-측정의-실패)
+
+### 5.7 마감은 됐는데 406이 나갈 수 있었음
+
+- **증상:** JSON이 아닌 응답을 요구하면 마감이 커밋된 뒤 406이 나갈 수 있었다.
+- **고친 방법:** 마감 API에 응답 형식을 정해 마감하기 전에 거절한다.
+- **다시 확인:** `OpsSettlementApiTest.rejectsOtherResponseTypes`
+- 근거: [리뷰 기록](ai-review-log.md)
+
 ## 6. 검증하지 않은 것과 한계
 
 **환경**
@@ -128,19 +163,23 @@
 
 - broker가 1대라 복제, broker 장애, 디스크 손실은 확인하지 않았다.
 - collector와 DB의 강제 종료는 시험하지 않았다.
+- 마감 중에 DB나 broker가 죽는 경우는 시험하지 않았다.
+- 마감의 커밋 직전·직후를 맞춘 강제 종료는 시험하지 않았다. 자동 테스트의 예외와 재요청으로만 확인했다.
 - worker 강제 종료가 묶음 트랜잭션 도중을 끊었는지는 확인하지 못했다.
 - 늘 실패하는 메시지가 파티션을 막았을 때의 알림이나 우회 장치는 없다.
-- 적체가 Kafka 보존 기간을 넘겨 메시지가 지워지는 경우는 시험하지 않았다. 막는 장치도 없다.
-- 운영 중 토픽을 다시 만드는 경우는 절차로만 막는다.
+- 보존 기간 만료로 메시지가 지워지는 경우는 시험하지 않았다. 레코드를 직접 지워 마감이 건수를 드러내는 것만 확인했다. 지워지는 것을 막는 장치는 없고 되살리지도 못한다.
+- 운영 중 토픽을 다시 만드는 경우는 절차로만 막는다. 마감은 직전 정산이나 옛 토픽의 수신 기록이 있을 때만 바뀐 사실을 알리고, 사라진 건수는 알 수 없다.
 
 **처리량**
 
-- 묶음 처리의 새 한계는 재지 않았다.
+- 중복 없는 적체 20만 건의 처리 속도는 초당 약 2만 3천 건이다. 계속 받을 수 있는 수락 한계는 여전히 모른다.
 - 결정 API가 1,000 RPS에서 목표를 만족하지 못한 원인은 확정하지 않았다.
 - Redis 후보 캐시의 효과는 재지 않았다.
 
 **범위**
 
-- 일별 정산과 마감, 대사, 예산·빈도 제한, 캠페인 관리 API는 만들지 않았다([결정 기록](spec/decisions.md#범위)).
+- 외부 리포트 대사, 예산·빈도 제한, 캠페인 관리 API는 만들지 않았다([결정 기록](spec/decisions.md#범위)).
+- 마감의 자동 실행, 격리한 이벤트의 재처리, `ADJUSTMENT`를 쓰는 API는 없다. 운영 토큰이 하나라 누가 확인했는지는 남지 않는다.
+- 원장이 쌓일수록 마감이 느려진다. 이미 마감한 행이 없을 때와 100만 행일 때만 견주었다. 확인하지 않은 미해결 기록이 많으면 느려지며 6만 건까지만 확인했다.
 
-측정의 전체 한계는 [핵심 흐름](performance/2027-01-core-flow.md#한계와-모르는-것)과 [묶음 처리](performance/2026-12-30-worker-batch.md#한계) 문서에 있다.
+측정의 전체 한계는 [핵심 흐름](performance/2027-01-core-flow.md#한계와-모르는-것)과 [묶음 처리](performance/2026-12-30-worker-batch.md#한계), [일별 정산](performance/2027-01-daily-settlement.md#한계) 문서에 있다.

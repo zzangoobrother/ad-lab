@@ -1,0 +1,177 @@
+{
+  "smoke": false,
+  "common": "ae6381b5b8b66974693e74aac193b4a4ba080f5e70423b4135ee60ec915dd616",
+  "verdict": {
+    "close-100k": {
+      "passed": null,
+      "value": null,
+      "reasons": []
+    },
+    "close-1m": {
+      "passed": true,
+      "value": 2.551648666994879,
+      "reasons": []
+    },
+    "drain": {
+      "passed": true,
+      "value": 0.003844914718701445,
+      "reasons": []
+    },
+    "history-1m": {
+      "passed": null,
+      "value": null,
+      "reasons": []
+    },
+    "kill-1m": {
+      "passed": true,
+      "value": null,
+      "reasons": []
+    },
+    "overlap-1m": {
+      "passed": true,
+      "value": null,
+      "reasons": []
+    }
+  },
+  "conditions": {
+    "close-100k": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "seconds": {
+          "median": 0.22636329099623254,
+          "min": 0.2186405829997966,
+          "max": 0.2765659159995266,
+          "n": 3
+        },
+        "ledger_rows": {
+          "median": 100000,
+          "min": 100000,
+          "max": 100000,
+          "n": 3
+        }
+      },
+      "problems": []
+    },
+    "close-1m": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "seconds": {
+          "median": 2.551648666994879,
+          "min": 2.456965624995064,
+          "max": 3.303863832996285,
+          "n": 3
+        },
+        "ledger_rows": {
+          "median": 1000000,
+          "min": 1000000,
+          "max": 1000000,
+          "n": 3
+        }
+      },
+      "problems": []
+    },
+    "drain-after": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "rate": {
+          "median": 23151.728178090216,
+          "min": 22742.935906271538,
+          "max": 23660.821522940187,
+          "n": 3
+        }
+      },
+      "problems": []
+    },
+    "drain-before": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "rate": {
+          "median": 23241.08818011257,
+          "min": 23127.340823970037,
+          "max": 23254.72251554617,
+          "n": 3
+        }
+      },
+      "problems": []
+    },
+    "history-1m": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "seconds": {
+          "median": 3.9175241670018295,
+          "min": 3.8035374999963096,
+          "max": 4.621398583003611,
+          "n": 3
+        },
+        "ledger_rows": {
+          "median": 2000000,
+          "min": 2000000,
+          "max": 2000000,
+          "n": 3
+        }
+      },
+      "problems": []
+    },
+    "kill-1m": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "rerun_seconds": {
+          "median": 2.871901833997981,
+          "min": 2.517522916001326,
+          "max": 3.061631042000954,
+          "n": 3
+        },
+        "seconds_until_connection_gone": {
+          "median": 0.8695084999999381,
+          "min": 0.8182969999979832,
+          "max": 0.8906278329959605,
+          "n": 3
+        },
+        "seconds_until_lock_released": {
+          "median": 0.7376543749996927,
+          "min": 0.7128599170027883,
+          "max": 0.8182969999979832,
+          "n": 3
+        },
+        "discarded": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "n": 3
+        }
+      },
+      "problems": []
+    },
+    "overlap-1m": {
+      "rounds": 3,
+      "valid": 3,
+      "values": {
+        "seconds": {
+          "median": 5.5785100840003,
+          "min": 5.377676125004655,
+          "max": 6.545280208003533,
+          "n": 3
+        },
+        "seconds_after_last_response": {
+          "median": 0.7894461154937744,
+          "min": 0.7226431369781494,
+          "max": 1.082014799118042,
+          "n": 3
+        },
+        "ledger_rows": {
+          "median": 1245332,
+          "min": 1163512,
+          "max": 1327152,
+          "n": 3
+        }
+      },
+      "problems": []
+    }
+  }
+}

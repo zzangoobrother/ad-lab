@@ -129,7 +129,7 @@ java -jar build/libs/ad-lab-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --
 java -jar build/libs/ad-lab-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --adlab.roles=worker --server.port=8082
 ```
 
-결정은 8080에, 이벤트는 8081에 보낸다. 5단계 `curl`의 포트를 8081로 바꾸면 된다. 수동 재처리 API(`POST /v1/ops/events/replay`)는 worker(8082)에만 있다. 조회 API는 모든 역할에 있다.
+결정은 8080에, 이벤트는 8081에 보낸다. 5단계 `curl`의 포트를 8081로 바꾸면 된다. 수동 재처리 API(`POST /v1/ops/events/replay`)와 [정산 API](#일별-마감)는 worker(8082)에만 있다. 이벤트·결정·원장 조회 API는 모든 역할에 있다.
 
 ## 끝내기
 
@@ -170,6 +170,14 @@ Spring Boot의 방식대로 명령줄 인자(`--adlab.kafka.max-batch=1`)나 환
 | `adlab.serving.play-window` | `15m` | 결정 뒤 재생 허용 시간 |
 | `adlab.serving.receive-window` | `7d` | 결정 뒤 이벤트를 받는 기한 |
 | `adlab.serving.db-concurrency` | `16` | 결정의 DB 구간 동시 실행 수 |
+
+### 정산
+
+| 설정 | 기본값 | 의미 |
+|---|---|---|
+| `adlab.settlement.catch-up-timeout` | `30s` | worker가 기준 위치까지 처리하기를 기다리는 시간 |
+| `adlab.settlement.lock-timeout` | `30s` | 다른 마감이 끝나기를 기다리는 시간. 넘으면 `IN_PROGRESS` |
+| `adlab.settlement.socket-timeout` | `10m` | 마감·현황 조회가 쓰는 DB 연결의 네트워크 시간 제한. 다른 요청은 5초 그대로다 |
 
 ### DSP
 
@@ -224,6 +232,8 @@ Spring Boot의 방식대로 명령줄 인자(`--adlab.kafka.max-batch=1`)나 환
 | `GET /v1/decisions/{decisionId}` | 모두 | 결정과 광고 스냅샷. 없으면 404 |
 | `GET /v1/billing/ledger?impressionId=` | 모두 | 노출의 원장 행. 없으면 빈 목록 |
 | `POST /v1/ops/events/replay?limit=` | worker | `PENDING_MATCH` 재처리. `limit`은 1~1,000, 기본 100. 응답은 `{"replayed":N}` |
+| `GET /v1/billing/daily?date=` | worker | 날짜의 현황 또는 확정한 정산. [일별 마감](#일별-마감) |
+| `POST /v1/billing/daily/{date}/finalize` | worker | 마감. 본문은 없거나 `reviewToken`, `reviewNote`. [일별 마감](#일별-마감) |
 
 이벤트 조회의 응답은 `eventId`, `status`, `billingOutcome`, `impressionId`, `reason`이다.
 
@@ -236,6 +246,88 @@ Spring Boot의 방식대로 명령줄 인자(`--adlab.kafka.max-batch=1`)나 환
 | `QUARANTINED` | `QUARANTINED` | `REJECTED` |
 
 404는 아직 처리하지 않았을 때도 나온다. 202 직후에는 잠시 뒤 다시 조회한다.
+
+## 일별 마감
+
+하루치 원장을 확정하는 절차다. 업무일은 `occurredAt`의 `Asia/Seoul` 날짜이고, 업무일 D는 D+2 00:00(`Asia/Seoul`)부터 마감할 수 있다. 자동 실행은 없으므로 직접 호출한다. 역할을 나눴으면 포트는 8082다.
+
+### 1. 현황 확인
+
+```bash
+source .env.local
+SETTLE_DATE=2027-01-01   # 마감할 업무일로 바꾼다
+
+curl -sS -H "X-Ops-Token: $ADLAB_OPS_TOKEN" \
+  "http://127.0.0.1:8080/v1/billing/daily?date=$SETTLE_DATE" | jq
+```
+
+확정 전이면 `status`가 `PROVISIONAL`이다. 아직 배정하지 않은 그날의 과금·정정, 앞선 업무일의 미배정 금액(`unsettledEarlier`), 미해결 기록의 건수를 보여 주며 아무것도 저장하지 않는다. 확정한 날짜면 `FINALIZED`와 저장한 정산을 돌려준다.
+
+### 2. 마감
+
+```bash
+curl -sS -X POST -H "X-Ops-Token: $ADLAB_OPS_TOKEN" \
+  "http://127.0.0.1:8080/v1/billing/daily/$SETTLE_DATE/finalize" | jq
+```
+
+- 첫 마감은 원장에서 가장 이른 업무일부터 한다. 그 뒤는 하루씩 순서대로 한다. 과금이 없는 날도 건너뛰지 않는다. 늦은 과금이나 정정도 없으면 0원으로 마감한다.
+- 마감 요청은 그 시점의 토픽 위치까지 worker가 처리하기를 최대 30초 기다린다.
+- 확정한 날짜를 다시 부르면 저장한 결과를 돌려준다. 확정한 정산은 바꿀 수 없다.
+- 늦게 온 과금은 다음 정산의 `lateCharges`에 들어간다.
+- 금액은 milli-KRW이고 `totalKrw`만 원이다. 반올림은 총액에 한 번만 하며 차이는 `roundingMilliKrw`에 남는다.
+- 동기 요청이라 마감이 끝날 때까지 응답이 없다. 호출하는 쪽과 프록시의 시간 제한을 따로 맞춘다.
+
+앞의 5단계에서 생긴 과금은 업무일이 오늘이라, 이틀 뒤에야 마감할 수 있다.
+
+### 3. 보류되면
+
+보류하면 409이고 아무것도 저장하지 않는다. 응답의 `code`, `retryable`, `details`를 본다.
+
+| `code` | 뜻 | 확인할 것 |
+|---|---|---|
+| `TOO_EARLY` | D+2 00:00 전 | `details.closableAt` 이후에 다시 부른다 |
+| `OUT_OF_ORDER` | 먼저 마감할 날짜가 있음 | `details.nextDate`부터 마감한다 |
+| `UNPROCESSED_EVENTS` | 처리하지 않은 메시지가 있음 | `details.partitions`의 건수를 보고 [과금이 밀린다](#과금이-밀린다)를 따른다. `counted`가 `false`면 시간 안에 세지 못한 것이라 DB의 잠금과 부하를 본다. 처리한 뒤 다시 부른다 |
+| `REVIEW_REQUIRED` | 확인해야 할 내용이 있음 | 아래를 확인하고 토큰과 사유를 보낸다 |
+| `IN_PROGRESS` | 다른 마감이 진행 중 | 잠시 뒤 다시 부른다 |
+
+`REVIEW_REQUIRED`의 `details`에는 세 가지가 있다.
+
+- `issues`: 미해결 수신 기록의 상태, 사유, 영향별 건수다. 영향(`impact`)이 `NONE`이 아닌 것이 있으면 확인해야 한다. `MISMATCH`는 이미 있는 과금의 금액·통화·정책이 결정과 다른 것이다. `ESTIMATED`는 단가를 아는 미과금 노출이다. `estimatedMilliKrw`는 그 예상 금액이며, 같은 노출의 기록이 여러 건이어도 한 번만 더한다. `UNKNOWN_AMOUNT`는 금액을 알 수 없는 기록이며 건수가 `unknownAmountCount`다.
+- `lostMessages`: 처리하기 전에 지워진 메시지의 파티션별 건수다. 되살릴 수 없으므로 보존 기간과 worker가 멈췄던 기간을 확인한다.
+- `replacedSourceLogs`: 처리 여부를 알 수 없는 이전 토픽이다. 토픽을 다시 만든 적이 있는지 확인한다.
+
+미해결 기록은 아래처럼 본다. 이미 확인해 정산에 남긴 기록은 상태가 바뀌지 않는 한 나오지 않는다.
+
+```bash
+docker compose exec -T postgres psql -U adlab -d adlab -c \
+  "SELECT issue_date, state, reason, impact, publisher_id, event_id, impression_id, snapshot_milli_krw,
+          source_log, partition_no, log_offset
+   FROM billing_unresolved_receipt WHERE issue_date <= DATE '$SETTLE_DATE'
+   ORDER BY issue_date, source_log, partition_no, log_offset LIMIT 100"
+```
+
+`PENDING_MATCH`와 `QUARANTINED`의 뜻은 아래 [문제가 생겼을 때](#문제가-생겼을-때)에 있다. 확인한 뒤 응답의 `reviewToken`과 사유(1\~500자)를 보낸다.
+
+```bash
+curl -sS -X POST -H "X-Ops-Token: $ADLAB_OPS_TOKEN" -H 'Content-Type: application/json' \
+  "http://127.0.0.1:8080/v1/billing/daily/$SETTLE_DATE/finalize" \
+  -d '{"reviewToken":"<보류 응답의 값>","reviewNote":"<확인한 사유>"}' | jq
+```
+
+확인한 뒤에 내용이 달라졌으면 토큰이 맞지 않아 다시 `REVIEW_REQUIRED`가 온다. 새 내용을 보고 새 토큰을 보낸다.
+
+### 보류가 아닌 실패
+
+| 응답 | 확인할 것 |
+|---|---|
+| 400 `INVALID_REQUEST` | 날짜 형식(`yyyy-MM-dd`), `reviewToken`과 `reviewNote`를 함께 보냈는지 |
+| 503 `SETTLEMENT_UNAVAILABLE` | 토픽의 위치를 믿을 수 없다. broker 상태를 본다. 로그에 원인이 남는다. 토픽의 끝이 지난 마감의 위치보다 앞이어도 이 응답이다 |
+| 503 `STORAGE_UNAVAILABLE` | DB 오류. 로그 `저장소 오류`의 `cause` |
+
+### 수신 기록을 지우지 않는다
+
+마감은 지난 기준 위치부터 수신 기록(`event_receipt`)의 수를 세어 처리가 끝났는지 판정한다. 아직 마감하지 않은 구간의 기록을 지우면 처리하지 않았거나 지워진 메시지로 보인다. 미해결 기록도 여기서 찾는다. 같은 메시지를 다시 읽었을 때 거르는 데도 쓴다. 지금은 지우는 기능이 없다. 나중에 정리할 때 남겨야 하는 기록은 [확정 결정](spec/decisions.md#수신-기록의-보존)에 있다.
 
 ## 지표
 
@@ -268,7 +360,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
 
 - `CURRENT-OFFSET`이 늘고 있으면 worker는 처리하고 있다. `LAG`이 줄면 따라잡는 중이고, 늘면 도착이 더 빠르다. 계속 늘면 `adlab.kafka.max-batch`가 1로 내려가 있지 않은지 확인한다. consumer 수(`adlab.kafka.concurrency`, 파티션 수까지)와 worker 프로세스를 늘릴 수 있다. 묶음 처리에서 consumer를 3개에서 6개로 늘린 측정에서는 3,000 EPS의 처리량 이득이 없었고 CPU만 늘었다([측정](performance/2026-12-30-worker-batch.md#측정)).
 - `LAG`이 있는데 `CURRENT-OFFSET`이 멈춰 있으면, 출력에 그 파티션을 맡은 consumer(`CONSUMER-ID`)가 있는지 본다. 없으면 worker가 떠 있지 않거나 파티션을 아직 받지 못한 것이다. 있으면 로그에서 처리 실패를 찾는다. 실패한 메시지는 건너뛰지 않으므로 원인(DB 연결, 스키마, 코드)을 고쳐야 그 파티션이 다시 나아간다.
-- **적체가 오래가면 보존 기간을 확인한다.** 보존 기간(기본 7일)을 넘긴 메시지는 처리하지 못했어도 지워질 수 있다. 이 앱은 토픽의 보존 기간을 따로 정하지 않는다. 그 전에 풀지 못할 것 같으면 토픽의 `retention.ms`를 먼저 늘린다. 지워진 이벤트는 202를 받았더라도 과금되지 않는다.
+- **적체가 오래가면 보존 기간을 확인한다.** 보존 기간(기본 7일)을 넘긴 메시지는 처리하지 못했어도 지워질 수 있다. 이 앱은 토픽의 보존 기간을 따로 정하지 않는다. 그 전에 풀지 못할 것 같으면 토픽의 `retention.ms`를 먼저 늘린다. 지워진 이벤트는 202를 받았더라도 과금되지 않는다. [일별 마감](#일별-마감)에서 `lostMessages` 건수로 드러나지만 되살리지는 못한다.
 
   ```bash
   docker compose exec kafka /opt/kafka/bin/kafka-configs.sh \
@@ -351,6 +443,8 @@ docker compose exec -T postgres psql -U adlab -d adlab -c \
    ```
 
 5. 앱을 다시 띄운다. collector나 worker 역할이 기동하면서 설정한 파티션 수로 토픽을 만든다.
+
+수신 기록은 지우지 않는다. 직전 정산의 토픽이 지금과 다르거나, 첫 마감에서 옛 토픽의 수신 기록이 남아 있으면 마감이 `REVIEW_REQUIRED`의 `replacedSourceLogs`로 알린다. 둘 다 없으면 알아내지 못한다. 옛 토픽에서 사라진 메시지가 몇 건인지는 알 수 없으므로, 2번의 `LAG` 확인을 했는지 확인한 뒤 사유를 남기고 마감한다.
 
 ### 서명 키를 바꿀 때
 
