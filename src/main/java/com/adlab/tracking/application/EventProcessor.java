@@ -1,5 +1,6 @@
 package com.adlab.tracking.application;
 
+import com.adlab.billing.BusinessCalendar;
 import com.adlab.billing.LedgerRepository;
 import com.adlab.billing.LedgerRepository.Charge;
 import com.adlab.shared.AdMetrics;
@@ -14,7 +15,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.function.Function;
@@ -31,7 +31,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class EventProcessor {
 
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(5);
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Seoul");
     private static final String SUPPORTED_BILLING_POLICY = "CPM_V1";
     private static final String CURRENCY = "KRW";
 
@@ -174,7 +173,7 @@ public class EventProcessor {
     }
 
     static LocalDate businessDate(AcceptedEvent event) {
-        return event.occurredAt().atZone(BUSINESS_ZONE).toLocalDate();
+        return BusinessCalendar.dateOf(event.occurredAt());
     }
 
     // 노출 1회 금액(milli-KRW)은 CPM(원)과 같은 값이다

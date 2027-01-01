@@ -28,4 +28,13 @@ class OpsRoleTest {
         assertThat(mvc.perform(post("/v1/ops/events/replay").header("X-Ops-Token", "test-ops-token"))
                 .andReturn().getResponse().getStatus()).isEqualTo(404);
     }
+
+    @Test
+    @DisplayName("worker가 아니면 정산 API는 열지 않는다")
+    void settlementOnlyOnWorker() throws Exception {
+        assertThat(mvc.perform(get("/v1/billing/daily?date=2027-01-05").header("X-Ops-Token", "test-ops-token"))
+                .andReturn().getResponse().getStatus()).isEqualTo(404);
+        assertThat(mvc.perform(post("/v1/billing/daily/2027-01-05/finalize").header("X-Ops-Token", "test-ops-token"))
+                .andReturn().getResponse().getStatus()).isEqualTo(404);
+    }
 }

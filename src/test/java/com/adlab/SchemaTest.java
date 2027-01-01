@@ -97,6 +97,77 @@ class SchemaTest {
         assertThat(jdbc.sql("DELETE FROM ad_decision").update()).isOne();
     }
 
+    @Test
+    @DisplayName("정산의 네 표는 수정과 삭제를 거절한다")
+    void rejectsMutationOfSettlementTables() {
+        insertStatement("2027-01-01", 30_000, 0, 0, 30_000, 30, 0);
+        jdbc.sql("INSERT INTO billing_statement_entry VALUES (1, DATE '2027-01-01')").update();
+        jdbc.sql("INSERT INTO billing_statement_cutoff VALUES (DATE '2027-01-01', 't@1', 0, 3, 0)").update();
+        jdbc.sql("""
+                        INSERT INTO billing_statement_issue (source_log, partition_no, log_offset, state,
+                                                             statement_date, reason, impact, estimated_milli_krw)
+                        VALUES ('t@1', 0, 0, 'QUARANTINED', DATE '2027-01-01', NULL, 'NONE', NULL)
+                        """)
+                .update();
+
+        assertRejected("UPDATE billing_statement SET review_note = 'x'");
+        assertRejected("DELETE FROM billing_statement");
+        assertRejected("UPDATE billing_statement_entry SET statement_date = DATE '2027-01-02'");
+        assertRejected("DELETE FROM billing_statement_entry");
+        assertRejected("UPDATE billing_statement_cutoff SET next_offset = 4");
+        assertRejected("DELETE FROM billing_statement_cutoff");
+        assertRejected("UPDATE billing_statement_issue SET reason = 'x'");
+        assertRejected("DELETE FROM billing_statement_issue");
+    }
+
+    @Test
+    @DisplayName("원장 한 행은 두 번 배정할 수 없다")
+    void rejectsSecondAssignmentOfEntry() {
+        jdbc.sql("INSERT INTO billing_statement_entry VALUES (1, DATE '2027-01-01')").update();
+
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO billing_statement_entry VALUES (1, DATE '2027-01-02')")
+                .update())
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    @DisplayName("합계나 반올림 차이가 맞지 않는 정산은 거절한다")
+    void rejectsInconsistentStatement() {
+        assertThatThrownBy(() -> insertStatement("2027-01-01", 10_000, 2_000, -1_000, 12_000, 12, 0))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_billing_statement_total");
+        assertThatThrownBy(() -> insertStatement("2027-01-01", 11_400, 0, 0, 11_400, 11, 0))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_billing_statement_rounding");
+        assertThatThrownBy(() -> insertStatement("2027-01-01", 11_501, 0, 0, 11_501, 11, 501))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_billing_statement_rounding_range");
+        assertThatThrownBy(() -> insertStatement("2027-01-01", 11_499, 0, 0, 11_499, 12, -501))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_billing_statement_rounding_range");
+    }
+
+    private void insertStatement(String date, long charge, long late, long adjustment, long total, long totalKrw,
+            long rounding) {
+        jdbc.sql("""
+                        INSERT INTO billing_statement (business_date, source_log, replaced_source_logs,
+                            charge_count, charge_milli_krw, late_count, late_milli_krw,
+                            adjustment_count, adjustment_milli_krw, total_milli_krw, total_krw, rounding_milli_krw,
+                            unresolved_count, unresolved_estimated_milli_krw, unresolved_unknown_count,
+                            review_note, finalized_at)
+                        VALUES (CAST(:date AS date), 't@1', '{}', 1, :charge, 1, :late, 1, :adjustment,
+                                :total, :totalKrw, :rounding, 0, 0, 0, NULL, now())
+                        """)
+                .param("date", date)
+                .param("charge", charge)
+                .param("late", late)
+                .param("adjustment", adjustment)
+                .param("total", total)
+                .param("totalKrw", totalKrw)
+                .param("rounding", rounding)
+                .update();
+    }
+
     private void assertRejected(String sql) {
         assertThatThrownBy(() -> jdbc.sql(sql).update())
                 .isInstanceOf(DataIntegrityViolationException.class)

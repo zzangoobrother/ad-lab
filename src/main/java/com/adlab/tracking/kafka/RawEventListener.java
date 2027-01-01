@@ -125,7 +125,7 @@ public class RawEventListener implements ConsumerSeekAware {
         LogPosition last = positions.get(partition);
         String sourceLog = last != null && record.offset() > last.offset()
                 ? last.sourceLog()
-                : record.topic() + "@" + topicId(record.topic());
+                : SourceLogs.of(record.topic(), topicId(record.topic()));
         positions.put(partition, new LogPosition(sourceLog, record.offset()));
         return sourceLog;
     }

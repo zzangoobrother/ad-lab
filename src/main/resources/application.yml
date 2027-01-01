@@ -46,3 +46,4 @@ management:
 #   adlab.ops.token (X-Ops-Token 값. 비우면 운영 API가 모두 401, 클라이언트 토큰과 같으면 기동 실패)
 # 선택: adlab.serving.budget(200ms), play-window(15m), receive-window(7d), db-concurrency(16)
 # 선택: adlab.kafka.max-batch(200, 1~1000. worker가 한 트랜잭션으로 처리하는 메시지 수)
+# 선택: adlab.settlement.catch-up-timeout(30s), lock-timeout(30s), socket-timeout(10m. 마감·현황 조회 연결의 네트워크 시간 제한)

@@ -30,8 +30,9 @@ public final class SharedContainers {
 
         private SharedPostgres() {
             super("postgres:18.7-alpine");
-            // 설정이 다른 테스트마다 컨텍스트(연결 풀 20개)가 캐시에 남으므로 기본 연결 수 100을 늘린다
-            withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=500");
+            // 설정이 다른 테스트마다 컨텍스트(연결 풀 20개)가 캐시에 남으므로 기본 연결 수 100을 늘린다.
+            // 캐시는 최대 32개라 640개까지 쓸 수 있다
+            withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=700");
         }
 
         @Override
