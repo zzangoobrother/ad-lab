@@ -59,6 +59,9 @@ services:
     build: ../mock-dsp
     cpus: 1.0
     mem_limit: 768m
+    environment:
+      # 시간 초과가 몰려도 죽지 않게 힙을 정한다(기본값은 상한의 1/4)
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
     ports:
       - "127.0.0.1:18093:8093"
     healthcheck:
@@ -66,6 +69,17 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+
+  # 받은 것을 그대로 돌려준다. rtt.py가 앱과 무관한 왕복을 재 호스트와 컨테이너 사이의 멈춤을 찾는다
+  rtt-echo:
+    image: postgres:18.7-alpine
+    command: ["sh", "-c", "while true; do nc -l -p 7777 -e cat; done"]
+    # postgres 이미지의 종료 신호(SIGINT)와 PID 1인 sh로는 내릴 때마다 10초를 기다린다
+    init: true
+    stop_signal: SIGTERM
+    mem_limit: 32m
+    ports:
+      - "127.0.0.1:17777:7777"
 
 volumes:
   postgres-data:

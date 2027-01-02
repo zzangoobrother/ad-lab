@@ -25,7 +25,7 @@ def parse_events(text):
 
 
 def parse_decisions(text):
-    """serving.js의 "DEC <시작 ms> <응답 ms> <상태> <outcome> <reason>" 줄."""
+    """serving.js의 "DEC <시작 ms> <응답 ms> <상태> <outcome> <reason>" 줄. 뒤의 번호와 직접 광고 여부는 decide.py가 읽는다."""
     return [(int(start), float(duration), int(status), outcome, reason) for start, duration, status, outcome, reason
             in re.findall(r'DEC (\d+) ([\d.]+) (\d+) ([^\s"]+) ([^\s"]+)', text)]
 
@@ -241,12 +241,12 @@ def ledger_rate(series, load_start, seconds):
 def dsp_attempts(calls, sent):
     """실제로 보낸 호출 수와 timeout 수, 보내지 못하고 끝난 호출 수. 지표를 읽지 못했으면 None이다.
 
-    calls는 결과별 호출 수, sent는 동시 호출 지표의 표본 수(보낸 호출)다. 거절(bulkhead, circuit_open)이 아닌데
+    calls는 결과별 호출 수, sent는 동시 호출 지표의 표본 수(보낸 호출)다. 거절(bulkhead, circuit_open, no_time)이 아닌데
     보내지 못한 것은 예산이 끝났거나 보내기 전에 실패한 것이다. 합계로만 알 수 있고 요청별로는 모른다.
     """
     if calls is None:
         return None
-    admitted = sum(count for name, count in calls.items() if name not in ('bulkhead', 'circuit_open'))
+    admitted = sum(count for name, count in calls.items() if name not in ('bulkhead', 'circuit_open', 'no_time'))
     return {'sent': sent, 'timeout': calls.get('timeout', 0), 'ended_unsent': max(0, admitted - sent)}
 
 

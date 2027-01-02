@@ -1,5 +1,7 @@
 """measure.py의 판정과 집계 테스트. Docker 없이 돈다."""
 import collections
+import contextlib
+import http.client
 import pathlib
 import random
 import tempfile
@@ -571,6 +573,10 @@ class DspNotCalledTest(unittest.TestCase):
                          {'sent': 140, 'timeout': 50, 'ended_unsent': 11})
         self.assertIsNone(measure.dsp_attempts(None, None))
 
+    def test_no_time_is_a_rejection_that_was_never_sent(self):
+        self.assertEqual(measure.dsp_attempts({'success': 100, 'no_time': 7}, sent=100),
+                         {'sent': 100, 'timeout': 0, 'ended_unsent': 0})
+
 
 class PressureTest(unittest.TestCase):
 
@@ -677,6 +683,140 @@ class InterferenceTest(unittest.TestCase):
 
         self.assertEqual(len(reasons), 3)
         self.assertIn('other (mysql:9.7)', reasons[0])
+
+
+class DecisionExperimentOptionsTest(unittest.TestCase):
+    """M6이 쓰는 데우는 단계와 본 부하 동안의 컨텍스트. 앱과 k6는 흉내 낸다."""
+
+    CONDITION = {'id': 'delay-500', 'fault': 'delay', 'isolation': 'on', 'rate': 500}
+
+    def experiment(self, short=(), failures=None, found_reasons=(), **options):
+        events, failures = [], failures or {}
+        current = types.SimpleNamespace(directory=pathlib.Path('/nowhere'), stage='', app=lambda *a, **k: 'app',
+                                        finish=lambda load, timeout: 0)
+        self.current = current
+
+        def outcome(_, phase, load, exit_code, rate, seconds):
+            events.append(f'end {phase}')
+            return {'requests': [(1000, 1.0, 200, 'FILLED', 'none')], 'stats': {}, 'counts': {'http_reqs': 1},
+                    'short': ['적게 보냄'] if phase in short else [], 'pressure': None,
+                    'reasons': [f'{phase}: 예상하지 못한 응답'] if phase in found_reasons else []}
+
+        def watch(_, load, before):
+            return (1.0, 1.2504, {'calls': {}, 'inflight': {float('inf'): 0}}, None), {}
+
+        metrics = {'calls': {}, 'inflight': {float('inf'): 0}}
+
+        with mock.patch.multiple(run, seed_placement=mock.DEFAULT, psql=mock.DEFAULT, mock_fault=mock.DEFAULT,
+                                 wait_circuit_closed=mock.DEFAULT, cpu_seconds=mock.DEFAULT,
+                                 cpu_used=mock.DEFAULT, DbMonitor=mock.DEFAULT, scalar=mock.DEFAULT) as patched, \
+                mock.patch.object(run, 'decision_load', side_effect=lambda _, label, rate, seconds, wait=True:
+                                  events.append(f'load {label} {rate} {seconds}') or ('p', 'summary', 'log')), \
+                mock.patch.object(run, 'decision_outcome', side_effect=outcome), \
+                mock.patch.object(run, 'watch_circuit', side_effect=failures.get('watch', watch)), \
+                mock.patch.object(run, 'serving_metrics', side_effect=failures.get('metrics'), return_value=metrics), \
+                mock.patch.object(run, 'dead', return_value=[]):
+            patched['scalar'].return_value = '0'
+            patched['wait_circuit_closed'].side_effect = failures.get('closed')
+            if options.get('beside'):
+                options['beside'] = self.beside(events)
+            found = run.decision_experiment(current, self.CONDITION, 30, 30, **options)
+        return found, events, patched['scalar']
+
+    @contextlib.contextmanager
+    def beside(self, events):
+        events.append('enter')
+        yield
+        events.append('exit')
+
+    def test_defaults_run_only_warm_and_main_without_extra_queries(self):
+        found, events, scalar = self.experiment()
+
+        self.assertEqual(events, ['load warm 500 30', 'end warm', 'load main 500 30', 'end main'])
+        scalar.assert_not_called()
+        self.assertNotIn('steps', found)
+        self.assertNotIn('existing_decisions', found)
+        self.assertTrue(found['passed'])
+        self.assertEqual(found['first_block'], {'lower_ms': 0, 'upper_ms': 250, 'upper_ms_exact': mock.ANY})
+        self.assertAlmostEqual(found['first_block']['upper_ms_exact'], 250.4)
+
+    def test_steps_run_first_and_beside_covers_the_main_load_only(self):
+        found, events, _ = self.experiment(steps=((250, 10),), beside=True)
+
+        self.assertEqual(events, ['load step-250 250 10', 'end step-250', 'load warm 500 30', 'end warm', 'enter',
+                                  'load main 500 30', 'exit', 'end main'])
+        self.assertEqual(found['existing_decisions'], {'step-250': 0, 'warm': 0, 'main': 0})
+        self.assertEqual([step['label'] for step in found['steps']], ['step-250'])
+
+    def test_short_step_is_a_valid_failure(self):
+        found, _, _ = self.experiment(short=('step-250',), steps=((250, 10),))
+
+        self.assertEqual(found['generator_limit_warm'], ['step-250: 적게 보냄'])
+        self.assertEqual((found['valid'], found['passed']), (True, False))
+
+
+    def test_errors_from_asking_serving_are_marked(self):
+        for place, error in (('closed', RuntimeError('서킷이 닫히지 않음')), ('closed', ValueError('본문')),
+                             ('metrics', TimeoutError('timed out')),
+                             ('watch', http.client.IncompleteRead(b''))):
+            with self.assertRaises(run.ServingFailure, msg=place) as raised:
+                self.experiment(failures={place: error})
+
+            self.assertIs(raised.exception.__cause__, error)
+
+    def test_unreadable_metrics_after_the_load_keep_the_result(self):
+        before = {'calls': {}, 'inflight': {float('inf'): 0}}
+        for error in (RuntimeError('버킷 없음'), TimeoutError('timed out')):
+            found, _, _ = self.experiment(failures={'metrics': [before, error]})
+
+            self.assertTrue(found['valid'])
+            self.assertIsNone((found['dsp_attempts'] or {}).get('sent'))
+
+    def test_other_errors_are_not_marked(self):
+        with self.assertRaises(KeyError):
+            self.experiment(failures={'closed': KeyError('ads')})
+
+    def test_findings_of_finished_loads_stay_on_the_run_when_it_fails_later(self):
+        with self.assertRaises(run.ServingFailure):
+            self.experiment(steps=((250, 10),), found_reasons=('step-250', 'warm'),
+                            failures={'closed': RuntimeError('x')})
+
+        self.assertEqual(self.current.load_reasons, ['step-250: 예상하지 못한 응답', 'warm: 예상하지 못한 응답'])
+        self.assertEqual(self.current.existing_decisions, {'step-250': 0, 'warm': 0})
+
+    def test_main_findings_are_collected_once(self):
+        found, _, _ = self.experiment(found_reasons=('warm', 'main'))
+
+        self.assertEqual(self.current.load_reasons, ['warm: 예상하지 못한 응답', 'main: 예상하지 못한 응답'])
+        self.assertEqual(found['invalid_reasons'], self.current.load_reasons)
+
+
+class InfrastructurePortTest(unittest.TestCase):
+
+    def test_preflight_checks_the_round_trip_port(self):
+        checked = []
+
+        class Probe:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def connect_ex(self, address):
+                checked.append(address[1])
+                return 1
+
+        with mock.patch.multiple(run, on_ac_power=mock.Mock(return_value=True),
+                                 other_containers=mock.Mock(return_value=[]), busy_java=mock.Mock(return_value=[]),
+                                 run_command=mock.Mock(return_value=''), APP_JAR=pathlib.Path(__file__),
+                                 MOCK_JAR=pathlib.Path(__file__)), \
+                mock.patch.object(run.shutil, 'which', return_value='k6'), \
+                mock.patch.object(run.shutil, 'disk_usage', return_value=types.SimpleNamespace(free=10 ** 12)), \
+                mock.patch.object(run.socket, 'socket', Probe):
+            run.preflight()
+
+        self.assertIn(17777, checked)
 
 
 if __name__ == '__main__':

@@ -3,6 +3,7 @@
 import argparse
 import base64
 import collections
+import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -26,6 +27,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from http.client import HTTPException
 
 import audit
 import measure
@@ -42,6 +44,8 @@ POSTGRES = f'{PROJECT}-postgres-1'
 KAFKA = f'{PROJECT}-kafka-1'
 VOLUME_LABEL = 'com.adlab.bench.repo'
 DB_PORT, KAFKA_PORT, MOCK_PORT = 15433, 19093, 18093
+# 부하 중에 네트워크 멈춤을 보는 왕복 시험 컨테이너(M6, rtt.py)
+RTT_PORT = 17777
 PORTS = {'serving': 18180, 'collector': 18181, 'worker': 18182}
 TOPIC = 'ad.raw-events.v1'
 GROUP = 'ad-billing-v1'
@@ -325,6 +329,17 @@ def tool_environment():
     return {key: os.environ[key] for key in APP_ENV_KEYS if key in os.environ}
 
 
+class ServingFailure(RuntimeError):
+    """serving에 묻다가 난 실패. M6은 이것을 앱의 불통과로 본다."""
+
+
+def asking_serving(call, *args):
+    try:
+        return call(*args)
+    except (OSError, HTTPException, RuntimeError, ValueError) as error:
+        raise ServingFailure(f'{type(error).__name__}: {error}') from error
+
+
 class Run:
     """조건 하나를 도는 동안의 앱, 비밀값, 파일."""
 
@@ -333,6 +348,8 @@ class Run:
         self.directory = directory
         self.stage = '시작'
         self.dropped = {'warm': None, 'main': None}
+        # 끝난 결정 부하에서 찾은 무효 사유와 RUN별 기존 결정 수. 뒤에서 예외가 나도 남는다
+        self.load_reasons, self.existing_decisions = [], {}
         self.probe = None
         directory.mkdir(parents=True, exist_ok=True)
 
@@ -352,7 +369,7 @@ class Run:
                    f'--spring.kafka.bootstrap-servers=127.0.0.1:{KAFKA_PORT}',
                    f'--adlab.dsp.base-url=http://127.0.0.1:{MOCK_PORT}',
                    f'--adlab.roles={role}', f'--adlab.intake={intake}', f'--server.port={port}',
-                   *APP_ARGUMENTS, f'--adlab.kafka.concurrency={concurrency}', *extra]
+                   *self.session.app_arguments, f'--adlab.kafka.concurrency={concurrency}', *extra]
         log = self.directory / f'{name or role}.log'
         process = self.session.processes.start(command, log, env)
         if wait:
@@ -1029,8 +1046,17 @@ def watch_circuit(run, load, before):
     return (*found, settled) if found else None, polling
 
 
-def decision_experiment(run, condition, seconds_warm, seconds):
+def decision_experiment(run, condition, seconds_warm, seconds, steps=(), beside=None):
+    """결정 부하 하나. steps는 목표 부하로 데우기 전에 돌릴 (도착률, 초) 목록이고, beside는 본 부하 동안만 여는
+    컨텍스트 관리자다. steps를 주면 단계마다 시작하기 전에 그 RUN의 결정이 DB에 몇 건 있는지도 센다."""
     rate = condition['rate']
+    run.existing_decisions = existing = {}
+    run.load_reasons = loaded = []
+
+    def count_existing(label):
+        if steps:
+            existing[label] = int(scalar(f"SELECT count(*) FROM ad_decision WHERE session_id LIKE '{label}-%'"))
+
     run.stage = '앱 기동'
     serving = run.app('serving', extra=[
         f'--adlab.dsp.isolation-enabled={"true" if condition["isolation"] == "on" else "false"}',
@@ -1041,27 +1067,43 @@ def decision_experiment(run, condition, seconds_warm, seconds):
     mock_fault('NORMAL', NORMAL_DELAY_MS)
 
     run.stage = '워밍업'
+    stepped, step_reasons, step_short = [], [], []
+    for step_rate, step_seconds in steps:
+        label = f'step-{step_rate}'
+        count_existing(label)
+        load = decision_load(run, label, step_rate, step_seconds, wait=False)
+        found = decision_outcome(run, label, load, run.finish(load, step_seconds + 120), step_rate, step_seconds)
+        step_reasons += found['reasons']
+        loaded += found['reasons']
+        step_short += [f'{label}: {reason}' for reason in found['short']]
+        stepped.append({'label': label, 'rate': step_rate, 'seconds': step_seconds, 'counts': found['counts'],
+                        'stats': found['stats'], 'generator_limit': found['short']})
+    count_existing('warm')
     load = decision_load(run, 'warm', rate, seconds_warm, wait=False)
     warm = decision_outcome(run, 'warm', load, run.finish(load, seconds_warm + 120), rate, seconds_warm)
-    reasons = warm['reasons']
-    wait_circuit_closed(run)
+    loaded += warm['reasons']
+    reasons = step_reasons + warm['reasons']
+    warm_short = step_short + warm['short']
+    asking_serving(wait_circuit_closed, run)
 
     run.stage = '본 부하'
     mode, delay = FAULTS[condition['fault']]
     mock_fault(mode, delay)
     cpu_start = cpu_seconds(serving)
-    before = serving_metrics()
-    load = decision_load(run, 'main', rate, seconds, wait=False)
-    monitor = DbMonitor(seconds)
-    opened, polling = watch_circuit(run, load, before)
-    exit_code = run.finish(load, seconds + 120)
+    count_existing('main')
+    before = asking_serving(serving_metrics)
+    with beside if beside is not None else contextlib.nullcontext():
+        load = decision_load(run, 'main', rate, seconds, wait=False)
+        monitor = DbMonitor(seconds)
+        opened, polling = asking_serving(watch_circuit, run, load, before)
+        exit_code = run.finish(load, seconds + 120)
     died = dead({'serving': serving})
     # 지표를 읽지 못하면 0이 아니라 없음이다. 부하 결과는 남긴다
     after = None
     if not died:
         try:
-            after = serving_metrics()
-        except OSError:
+            after = asking_serving(serving_metrics)
+        except ServingFailure:
             pass
     cpu = cpu_used(cpu_start, serving)
     database = monitor.finish()
@@ -1069,12 +1111,14 @@ def decision_experiment(run, condition, seconds_warm, seconds):
 
     main = decision_outcome(run, 'main', load, exit_code, rate, seconds)
     requests = main['requests']
+    loaded += main['reasons']
     reasons += main['reasons']
     first_block, snapshot, settled = None, None, None
     if opened and requests:
         lower, upper, snapshot, settled = opened
         first = min(start for start, *_ in requests)
-        first_block = {'lower_ms': round(lower * 1000 - first), 'upper_ms': round(upper * 1000 - first)}
+        first_block = {'lower_ms': round(lower * 1000 - first), 'upper_ms': round(upper * 1000 - first),
+                       'upper_ms_exact': upper * 1000 - first}
     calls = measure.split_calls(before['calls'], snapshot and snapshot['calls'], after and after['calls'])
     peaks = {}
     if after:
@@ -1102,10 +1146,11 @@ def decision_experiment(run, condition, seconds_warm, seconds):
         'requests_log': str(load[2]),
         'valid': valid,
         'processed': processed,
-        'passed': processed and not main['short'] and not warm['short'],
+        'passed': processed and not main['short'] and not warm_short,
         'generator_limit': main['short'],
-        'generator_limit_warm': warm['short'],
+        'generator_limit_warm': warm_short,
         'invalid_reasons': reasons,
+        **({'steps': stepped, 'existing_decisions': existing} if steps else {}),
         **({'failure': 'serving 프로세스가 부하 중에 죽었습니다'} if died else {}),
     }
 
@@ -1175,7 +1220,7 @@ def preflight():
         problems.append(f'다른 Java 프로세스가 CPU를 쓰고 있습니다: {process}')
     # 우리 컨테이너가 남아 있는 것은 compose down으로 치우므로, 그때는 인프라 포트를 보지 않는다
     ours = run_command(['docker', 'ps', '-q', '--filter', f'label=com.docker.compose.project={PROJECT}']).strip()
-    for port in [*PORTS.values(), *([] if ours else [DB_PORT, KAFKA_PORT, MOCK_PORT])]:
+    for port in [*PORTS.values(), *([] if ours else [DB_PORT, KAFKA_PORT, MOCK_PORT, RTT_PORT])]:
         with socket.socket() as probe:
             if probe.connect_ex(('127.0.0.1', port)) == 0:
                 problems.append(f'포트 {port}를 이미 누가 쓰고 있습니다')
@@ -1220,7 +1265,7 @@ def describe(session):
         'memory_bytes': int(output_of('sysctl', '-n', 'hw.memsize') or 0),
         'os': platform.platform(),
         'jvm_options': JVM_OPTIONS,
-        'app_arguments': APP_ARGUMENTS,
+        'app_arguments': session.app_arguments,
         'app_environment_keys': list(APP_ENV_KEYS),
         'open_files': session.open_files,
         'compose_project': PROJECT,
@@ -1243,6 +1288,8 @@ class Session:
         self.client_token = secrets.token_hex(16)
         self.signing_key = secrets.token_hex(32)
         self.token_checked = False
+        # 앱에 주는 인자. M6은 변경 전·후 jar마다 바꾼다
+        self.app_arguments = APP_ARGUMENTS
         self.environment = None
         self.open_files = None
         self.app_jar = output / 'app.jar'
