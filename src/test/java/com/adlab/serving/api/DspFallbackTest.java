@@ -3,10 +3,14 @@ package com.adlab.serving.api;
 import static com.adlab.serving.api.DecisionRequests.request;
 import static com.adlab.serving.api.DecisionRequests.send;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 
 import com.adlab.serving.api.DecisionRequests.Response;
 import com.adlab.serving.dsp.DspCircuits;
 import com.adlab.serving.dsp.DspClient;
+import com.adlab.serving.infrastructure.CandidateRepository;
 import com.adlab.support.Fixtures;
 import com.adlab.support.IntegrationTest;
 import com.adlab.support.MockDspProcess;
@@ -26,6 +30,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** 실제 mock-dsp 프로세스에 장애를 주입해 운영 시간 예산(결정 200ms, DSP 80ms, 예약 85ms)으로 확인한다. */
@@ -71,6 +76,9 @@ class DspFallbackTest {
 
     @Autowired
     DspClient client;
+
+    @MockitoSpyBean
+    CandidateRepository candidates;
 
     @BeforeEach
     void setUp() {
@@ -191,13 +199,13 @@ class DspFallbackTest {
         mock.fault("ERROR", 0);
         List<String> reasons = new ArrayList<>();
 
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 205; i++) {
             reasons.add(decide("b" + i).string("reason"));
         }
 
-        assertThat(reasons.subList(0, 20)).containsOnly("DSP_ERROR");
-        assertThat(reasons.subList(20, 25)).containsOnly("DSP_REJECTED");
-        assertThat(mock.bidRequests()).isEqualTo(20);
+        assertThat(reasons.subList(0, 200)).containsOnly("DSP_ERROR");
+        assertThat(reasons.subList(200, 205)).containsOnly("DSP_REJECTED");
+        assertThat(mock.bidRequests()).isEqualTo(200);
     }
 
     @Test
@@ -214,6 +222,27 @@ class DspFallbackTest {
         assertThat(retry.status()).isEqualTo(200);
         assertThat(retry.text()).isEqualTo(first.text());
         assertThat(mock.bidRequests()).isOne();
+    }
+
+    @Test
+    @DisplayName("조회가 오래 걸려 DSP 몫이 최소 예산보다 적으면 부르지 않고 직접 광고만 DSP_REJECTED다")
+    void skipsDspWithoutTime() {
+        directAd("a");
+        // 결정 200ms에서 80ms 넘게 쓰면 예약 85ms를 뺀 DSP 몫이 35ms 이하가 된다
+        doAnswer(invocation -> {
+            Object found = invocation.callRealMethod();
+            Thread.sleep(80);
+            return found;
+        }).when(candidates).findEligible(any(), anyString(), anyString(), any());
+
+        Response response = decide("b1");
+
+        assertThat(response.status()).as(response.text()).isEqualTo(200);
+        assertThat(response.string("outcome")).as(response.text()).isEqualTo("PARTIAL");
+        assertThat(response.string("reason")).isEqualTo("DSP_REJECTED");
+        assertThat(response.ads()).hasSize(1);
+        assertThat(response.ads().get(0).get("source").asString()).isEqualTo("DIRECT");
+        assertThat(mock.bidRequests()).isZero();
     }
 
     private record Timed(Response response, long millis) {

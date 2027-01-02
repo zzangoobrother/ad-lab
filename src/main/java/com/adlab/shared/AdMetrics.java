@@ -35,7 +35,7 @@ public class AdMetrics {
             "error", List.of("UNKNOWN_PLACEMENT", "PLACEMENT_MISMATCH", "DECISION_CONFLICT", "DECISION_EXPIRED",
                     "DECISION_UNAVAILABLE", "INTERNAL_ERROR"));
     private static final List<String> DSP_RESULTS = List.of(
-            "bid", "no_bid", "timeout", "error", "invalid", "bulkhead", "circuit_open");
+            "bid", "no_bid", "timeout", "error", "invalid", "bulkhead", "circuit_open", "no_time");
     private static final List<String> INTAKE_RESULTS = List.of(
             "accepted", "unavailable", "overloaded", "rejected", OTHER);
     private static final List<String> DISPOSITIONS = List.of("REPLAYED", "DUPLICATE", "QUARANTINED",

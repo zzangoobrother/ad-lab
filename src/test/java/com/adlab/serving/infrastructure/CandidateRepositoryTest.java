@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.adlab.serving.domain.Candidate;
+import com.adlab.shared.Deadline;
 import com.adlab.support.Fixtures;
 import com.adlab.support.IntegrationTest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -147,7 +149,7 @@ class CandidateRepositoryTest {
     }
 
     private List<Candidate> find() {
-        return repository.findEligible(PLACEMENT, DEVICE, decidedAt);
+        return repository.findEligible(Deadline.after(Duration.ofSeconds(5)), PLACEMENT, DEVICE, decidedAt);
     }
 
     private List<String> creativeIds() {

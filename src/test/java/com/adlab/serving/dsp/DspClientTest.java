@@ -28,6 +28,7 @@ class DspClientTest {
 
     private static final Duration LONG = Duration.ofSeconds(5);
     private static final Duration SHORT = Duration.ofMillis(80);
+    private static final Duration MIN_BUDGET = Duration.ofMillis(50);
 
     private FakeDsp dsp;
     private DspClient client;
@@ -237,13 +238,13 @@ class DspClientTest {
     }
 
     @Test
-    @DisplayName("실패가 20번 쌓이면 서킷이 열려 Rejected이고 DSP를 부르지 않는다")
+    @DisplayName("실패가 200번 쌓이면 서킷이 열려 Rejected이고 DSP를 부르지 않는다")
     void opensCircuit() {
         answer(500, "");
-        IntStream.range(0, 20).forEach(i -> assertThat(call()).isInstanceOf(BidResult.Failed.class));
+        IntStream.range(0, 200).forEach(i -> assertThat(call()).isInstanceOf(BidResult.Failed.class));
 
         assertThat(call()).isEqualTo(new BidResult.Rejected("circuit_open"));
-        assertThat(dsp.calls).hasValue(20);
+        assertThat(dsp.calls).hasValue(200);
         assertThat(client.availablePermits()).isEqualTo(40);
     }
 
@@ -251,15 +252,24 @@ class DspClientTest {
     @DisplayName("Timeout과 Invalid도 서킷에 실패로 센다")
     void countsTimeoutAndInvalid() {
         warmUp();
+        // 워밍업 성공이 표본에 섞이지 않게 비운다
+        client.circuitBreaker().reset();
+        IntStream.range(0, 100).forEach(i -> assertThat(call()).isEqualTo(new BidResult.NoBid()));
         answer(200, "broken");
-        IntStream.range(0, 10).forEach(i -> call());
+        IntStream.range(0, 50).forEach(i -> assertThat(call()).isInstanceOf(BidResult.Invalid.class));
         dsp.handler = exchange -> {
             sleep(300);
             respond(exchange, 204, "");
         };
-        IntStream.range(0, 10).forEach(i -> client.bid(request(), Duration.ofMillis(20)));
+        IntStream.range(0, 49).forEach(i -> assertThat(client.bid(request(), Duration.ofMillis(20)))
+                .isEqualTo(new BidResult.Timeout()));
 
-        // 워밍업 성공 1건을 더해도 실패율은 50%를 넘는다
+        // 성공 100건과 실패 99건이라 아직 판단하지 않는다
+        assertThat(client.circuitBreaker().getState()).isEqualTo(State.CLOSED);
+
+        assertThat(client.bid(request(), Duration.ofMillis(20))).isEqualTo(new BidResult.Timeout());
+
+        // 200건째에 실패율이 정확히 50%가 된다
         assertThat(client.circuitBreaker().getState()).isEqualTo(State.OPEN);
     }
 
@@ -295,12 +305,12 @@ class DspClientTest {
     void halfOpenPermitsDoNotLeak() throws Exception {
         client = client(1, true, Duration.ofMillis(100));
         answer(500, "");
-        IntStream.range(0, 20).forEach(i -> call());
+        IntStream.range(0, 200).forEach(i -> call());
         assertThat(client.circuitBreaker().getState()).isEqualTo(State.OPEN);
         Thread.sleep(150);
         CountDownLatch release = hold();
         var held = CompletableFuture.supplyAsync(this::call);
-        awaitCalls(21);
+        awaitCalls(201);
 
         IntStream.range(0, 10).forEach(i -> assertThat(call()).isEqualTo(new BidResult.Rejected("bulkhead")));
         release.countDown();
@@ -317,11 +327,12 @@ class DspClientTest {
     void isolationDisabled() throws Exception {
         client = client(1, false, LONG);
         answer(500, "");
-        IntStream.range(0, 30).forEach(i -> assertThat(call()).isInstanceOf(BidResult.Failed.class));
+        // 서킷이 판단하는 200건을 넘겨야 격리를 끈 것과 아직 판단하지 않은 것이 구분된다
+        IntStream.range(0, 201).forEach(i -> assertThat(call()).isInstanceOf(BidResult.Failed.class));
         CountDownLatch release = hold();
         var first = CompletableFuture.supplyAsync(this::call);
         var second = CompletableFuture.supplyAsync(this::call);
-        awaitCalls(32);
+        awaitCalls(203);
 
         assertThat(client.bid(request(), SHORT)).isEqualTo(new BidResult.Timeout());
         release.countDown();
@@ -376,7 +387,7 @@ class DspClientTest {
         // 마감을 정한 다음 읽는 시각이 이미 마감이다
         clock.set(0, LONG.toNanos());
 
-        IntStream.range(0, 5).forEach(i -> assertThat(call()).isEqualTo(new BidResult.Timeout()));
+        IntStream.range(0, 5).forEach(i -> assertThat(call()).isEqualTo(new BidResult.Rejected("no_time")));
 
         assertThat(dsp.calls).hasValue(sent);
         assertHalfOpenWithoutSamples();
@@ -393,11 +404,54 @@ class DspClientTest {
         // 마감을 정할 때 0, 준비 전 확인에서 절반, 보내기 직전에 마감이 된다
         clock.set(0, LONG.toNanos() / 2);
 
-        assertThat(call()).isEqualTo(new BidResult.Timeout());
+        assertThat(call()).isEqualTo(new BidResult.Rejected("no_time"));
 
         assertThat(dsp.calls).hasValue(0);
         assertThat(client.circuitBreaker().getMetrics().getNumberOfBufferedCalls()).isZero();
         assertThat(client.availablePermits()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("보내기 직전에 남은 시간이 최소 예산과 같으면 보낸다")
+    void sendsAtExactMinimum() {
+        FakeClock clock = new FakeClock();
+        client = new DspClient(withMinBudget(true, Duration.ofSeconds(5)), clock);
+        warmUp();
+        int sent = dsp.calls.get();
+
+        // 멈춘 시계라 보내기 직전의 남은 시간이 정확히 50ms다
+        assertThat(client.bid(request(), MIN_BUDGET)).isEqualTo(new BidResult.NoBid());
+
+        assertThat(dsp.calls).hasValue(sent + 1);
+    }
+
+    @Test
+    @DisplayName("요청을 만드는 동안 남은 시간이 최소 예산보다 적어지면 보내지 않고, 서킷에 세지 않으며 half-open 허가를 반납한다")
+    void skipsBelowMinimum() throws Exception {
+        FakeClock clock = new FakeClock();
+        client = new DspClient(withMinBudget(true, Duration.ofMillis(100)), clock);
+        openThenHalfOpen();
+        int sent = dsp.calls.get();
+
+        IntStream.range(0, 5).forEach(i -> assertThat(callRunningShort(clock))
+                .isEqualTo(new BidResult.Rejected("no_time")));
+
+        assertThat(dsp.calls).hasValue(sent);
+        assertHalfOpenWithoutSamples();
+        assertThat(client.availablePermits()).isEqualTo(40);
+        clock.reset();
+        assertRecovers();
+    }
+
+    @Test
+    @DisplayName("격리를 꺼도 남은 시간이 최소 예산보다 적으면 보내지 않는다")
+    void skipsWithoutIsolation() {
+        FakeClock clock = new FakeClock();
+        client = new DspClient(withMinBudget(false, LONG), clock);
+
+        assertThat(callRunningShort(clock)).isEqualTo(new BidResult.Rejected("no_time"));
+
+        assertThat(dsp.calls).hasValue(0);
     }
 
     @Test
@@ -449,18 +503,19 @@ class DspClientTest {
     }
 
     @Test
-    @DisplayName("서킷 경계: 최소 20건, 실패율 50%")
+    @DisplayName("서킷 경계: 200건이 차야 판단하고, 실패율 50%에서 열린다")
     void circuitThreshold() {
-        assertState(0, 19, State.CLOSED);
-        assertState(11, 9, State.CLOSED);
-        assertState(10, 10, State.OPEN);
+        assertState(0, 199, State.CLOSED);
+        assertState(0, 200, State.OPEN);
+        assertState(101, 99, State.CLOSED);
+        assertState(100, 100, State.OPEN);
     }
 
     @Test
-    @DisplayName("서킷 경계: 최근 50건만 본다")
+    @DisplayName("서킷 경계: 최근 200건만 본다. 1,000 RPS에서 0.1초의 끊김(99건)으로는 열리지 않는다")
     void circuitSlidingWindow() {
-        assertState(50, 24, State.CLOSED);
-        assertState(50, 25, State.OPEN);
+        assertState(200, 99, State.CLOSED);
+        assertState(200, 100, State.OPEN);
     }
 
     @Test
@@ -487,10 +542,10 @@ class DspClientTest {
         assertThat(client.circuitBreaker().getState()).as("%d+%d", successes, failures).isEqualTo(expected);
     }
 
-    /** 실패 20건으로 연 뒤 open 시간이 지나 다음 호출이 half-open이 되게 한다. */
+    /** 실패 200건으로 연 뒤 open 시간이 지나 다음 호출이 half-open이 되게 한다. */
     private void openThenHalfOpen() throws InterruptedException {
         answer(500, "");
-        IntStream.range(0, 20).forEach(i -> call());
+        IntStream.range(0, 200).forEach(i -> call());
         assertThat(client.circuitBreaker().getState()).isEqualTo(State.OPEN);
         Thread.sleep(150);
     }
@@ -507,13 +562,25 @@ class DspClientTest {
         assertThat(client.circuitBreaker().getState()).isEqualTo(State.CLOSED);
     }
 
+    /** 진입할 때는 80ms가 남고 보내기 직전에는 49ms가 남게 시계를 흘린다. */
+    private BidResult callRunningShort(FakeClock clock) {
+        // 시계를 읽는 순서는 마감 결정, 진입 확인, 보내기 직전 확인이고 읽을 때마다 31ms가 흐른다
+        clock.set(0, Duration.ofMillis(31).toNanos());
+        return client.bid(request(), Duration.ofMillis(111));
+    }
+
+    private DspProperties withMinBudget(boolean isolation, Duration openState) {
+        return new DspProperties(dsp.baseUrl(), "mock-dsp", List.of("media.example"), 40, isolation,
+                SHORT, Duration.ofMillis(85), MIN_BUDGET, openState);
+    }
+
     private DspClient client(int maxConcurrent, boolean isolation, Duration openState) {
         return new DspClient(dsp.properties(maxConcurrent, isolation, openState));
     }
 
     private static DspProperties properties(String baseUrl, int maxConcurrent) {
         return new DspProperties(baseUrl, "mock-dsp", List.of("media.example"), maxConcurrent, true,
-                SHORT, Duration.ofMillis(85), LONG);
+                SHORT, Duration.ofMillis(85), Duration.ZERO, LONG);
     }
 
     private void answer(int status, String body) {

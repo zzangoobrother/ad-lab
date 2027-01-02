@@ -157,17 +157,14 @@ public class AdDecisionService {
 
     private Lookup lookup(DecisionCommand command, Deadline deadline) {
         return admission.run(deadline, () -> transaction.execute(status -> {
-            decisions.applyTimeout(deadline);
-            Optional<Decision> existing = decisions.find(command.sessionId(), command.breakId());
+            Optional<Decision> existing = decisions.find(deadline, command.sessionId(), command.breakId());
             if (existing.isPresent()) {
                 return new Lookup(existing.get(), Optional.empty(), List.of(), null);
             }
             Instant decidedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-            decisions.applyTimeout(deadline);
-            Optional<Placement> placement = placements.find(command.placementId());
-            decisions.applyTimeout(deadline);
+            Optional<Placement> placement = placements.find(deadline, command.placementId());
             List<Candidate> eligible =
-                    candidates.findEligible(command.placementId(), command.deviceType(), decidedAt);
+                    candidates.findEligible(deadline, command.placementId(), command.deviceType(), decidedAt);
             return new Lookup(null, placement, eligible, decidedAt);
         }));
     }
@@ -228,15 +225,12 @@ public class AdDecisionService {
             ExternalBids bids, boolean lastAttempt, Deadline deadline) {
         return admission.run(deadline, () -> transaction.execute(status -> {
             // 잠금 순서는 지면, 캠페인(ID 순), 소재(ID 순)로 고정한다
-            decisions.applyTimeout(deadline);
-            Optional<Placement> locked = decisions.lockPlacement(command.placementId());
+            Optional<Placement> locked = decisions.lockPlacement(deadline, command.placementId());
             List<Candidate> picked = selection.direct().stream().map(SelectedAd::candidate).toList();
-            decisions.applyTimeout(deadline);
             Map<String, LockedCampaign> campaigns =
-                    decisions.lockCampaigns(picked.stream().map(Candidate::campaignId).distinct().toList());
-            decisions.applyTimeout(deadline);
+                    decisions.lockCampaigns(deadline, picked.stream().map(Candidate::campaignId).distinct().toList());
             Map<String, LockedCreative> creatives =
-                    decisions.lockCreatives(picked.stream().map(Candidate::creativeId).toList());
+                    decisions.lockCreatives(deadline, picked.stream().map(Candidate::creativeId).toList());
 
             Placement placement = locked.orElse(selection.placement());
             SlotLimits limits = SlotLimits.of(command.requestedAds(), command.breakDurationSec(), placement);
@@ -255,13 +249,11 @@ public class AdDecisionService {
             List<DecidedAd> ads = placementChanged ? List.of() : assemble(valid, bids.ads(), limits);
             Decision decision =
                     decision(command, fingerprint, decidedAt, placement, limits, ads, bids.result(), placementChanged);
-            decisions.applyTimeout(deadline);
-            if (!decisions.insertDecision(decision)) {
+            if (!decisions.insertDecision(deadline, decision)) {
                 status.setRollbackOnly();
                 return new Committed(false, null);
             }
-            decisions.applyTimeout(deadline);
-            decisions.insertAds(decision.decisionId(), ads);
+            decisions.insertAds(deadline, decision.decisionId(), ads);
             // 예산이 끝났으면 예외로 롤백한다
             DecisionErrors.requireBudget(deadline);
             return new Committed(false, decision);

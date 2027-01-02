@@ -42,7 +42,7 @@ final class FakeDsp implements AutoCloseable {
 
     DspProperties properties(int maxConcurrent, boolean isolation, Duration openState) {
         return new DspProperties(baseUrl(), "mock-dsp", List.of("media.example"), maxConcurrent, isolation,
-                Duration.ofMillis(80), Duration.ofMillis(85), openState);
+                Duration.ofMillis(80), Duration.ofMillis(85), Duration.ZERO, openState);
     }
 
     static void respond(HttpExchange exchange, int status, String body) throws IOException {

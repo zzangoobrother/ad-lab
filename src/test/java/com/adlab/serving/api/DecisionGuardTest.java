@@ -18,6 +18,7 @@ import com.adlab.serving.application.ExternalBidder;
 import com.adlab.serving.application.ExternalBids;
 import com.adlab.serving.application.ExternalResult;
 import com.adlab.serving.infrastructure.DecisionRepository;
+import com.adlab.shared.Deadline;
 import com.adlab.shared.token.TrackingTokenCodec;
 import com.adlab.support.Fixtures;
 import com.adlab.support.IntegrationTest;
@@ -241,7 +242,7 @@ class DecisionGuardTest {
     @DisplayName("커밋 전 DB 실패는 503이고 남은 행이 없다")
     void databaseFailureBeforeCommit() {
         ad("a", 1, 10_000, 30);
-        doThrow(new DataAccessResourceFailureException("실패")).when(decisions).insertAds(anyString(), anyList());
+        doThrow(new DataAccessResourceFailureException("실패")).when(decisions).insertAds(any(Deadline.class), anyString(), anyList());
 
         assertUnavailable(send(mvc, request("b1")));
 
@@ -256,7 +257,7 @@ class DecisionGuardTest {
             invocation.callRealMethod();
             Thread.sleep(OVER_BUDGET_MS);
             return null;
-        }).when(decisions).insertAds(anyString(), anyList());
+        }).when(decisions).insertAds(any(Deadline.class), anyString(), anyList());
 
         assertUnavailable(send(mvc, request("b1")));
 
@@ -420,7 +421,7 @@ class DecisionGuardTest {
                         "UPDATE creative SET enabled = FALSE WHERE creative_id = 'cr-a'")).join();
             }
             return invocation.callRealMethod();
-        }).when(decisions).lockCampaigns(anyList());
+        }).when(decisions).lockCampaigns(any(Deadline.class), anyList());
 
         Response response = send(mvc, request("b1"));
 

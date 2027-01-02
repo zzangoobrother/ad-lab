@@ -11,9 +11,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,8 +19,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.dao.QueryTimeoutException;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import java.util.stream.IntStream;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Repository;
 
 /** 결정과 스냅샷을 저장하고, 저장 직전 확인에 필요한 행을 잠근다. 모두 호출자의 트랜잭션에서 실행한다. */
@@ -32,28 +30,15 @@ public class DecisionRepository {
     private static final String CURRENCY = "KRW";
     private static final String BILLING_POLICY = "CPM_V1";
 
-    private final JdbcClient jdbc;
+    private final BudgetedSql jdbc;
 
-    DecisionRepository(JdbcClient jdbc) {
+    DecisionRepository(BudgetedSql jdbc) {
         this.jdbc = jdbc;
     }
 
-    /** 이후 SQL의 실행과 잠금 대기를 남은 예산으로 제한한다. 트랜잭션이 끝나면 풀린다. */
-    public void applyTimeout(Deadline deadline) {
-        // 0은 제한 없음이므로 남은 시간이 1ms보다 작으면 실행하지 않는다
-        long millis = deadline.remaining().toMillis();
-        if (millis <= 0) {
-            throw new QueryTimeoutException("시간 예산 소진");
-        }
-        jdbc.sql("SELECT set_config('statement_timeout', :ms, true), set_config('lock_timeout', :ms, true)")
-                .param("ms", Long.toString(millis))
-                .query((rs, rowNum) -> rowNum)
-                .single();
-    }
-
     /** 결정과 광고를 SQL 한 번으로 읽는다. */
-    public Optional<Decision> find(String sessionId, String breakId) {
-        List<Row> rows = jdbc.sql("""
+    public Optional<Decision> find(Deadline deadline, String sessionId, String breakId) {
+        List<Row> rows = jdbc.query(deadline, """
                         SELECT d.decision_id, d.session_id, d.break_id, d.fingerprint, d.outcome, d.reason,
                                d.decided_at, d.play_until, d.receive_until, d.remaining_sec, d.fallback,
                                d.signing_key_id, a.impression_id, a.slot_index, a.source, a.campaign_ref,
@@ -62,11 +47,9 @@ public class DecisionRepository {
                         LEFT JOIN served_ad a ON a.decision_id = d.decision_id
                         WHERE d.session_id = :sessionId AND d.break_id = :breakId
                         ORDER BY a.slot_index
-                        """)
-                .param("sessionId", sessionId)
-                .param("breakId", breakId)
-                .query((rs, rowNum) -> new Row(decisionWithoutAds(rs), ad(rs)))
-                .list();
+                        """,
+                new MapSqlParameterSource().addValue("sessionId", sessionId).addValue("breakId", breakId),
+                (rs, rowNum) -> new Row(decisionWithoutAds(rs), ad(rs)));
         return rows.stream().findFirst()
                 .map(first -> withAds(first.decision(),
                         rows.stream().map(Row::ad).filter(Objects::nonNull).toList()));
@@ -107,113 +90,125 @@ public class DecisionRepository {
                 rs.getInt("duration_sec"));
     }
 
-    public Optional<Placement> lockPlacement(String placementId) {
-        return jdbc.sql("""
+    public Optional<Placement> lockPlacement(Deadline deadline, String placementId) {
+        return jdbc.query(deadline, """
                         SELECT placement_id, content_type, device_types, max_ads, max_duration_sec, fallback
                         FROM placement
                         WHERE placement_id = :placementId
                         FOR SHARE
-                        """)
-                .param("placementId", placementId)
-                .query((rs, rowNum) -> new Placement(
+                        """,
+                new MapSqlParameterSource("placementId", placementId),
+                (rs, rowNum) -> new Placement(
                         rs.getString("placement_id"),
                         Placement.ContentType.valueOf(rs.getString("content_type")),
                         Set.copyOf(Arrays.asList((String[]) rs.getArray("device_types").getArray())),
                         rs.getInt("max_ads"),
                         rs.getInt("max_duration_sec"),
                         Placement.Fallback.valueOf(rs.getString("fallback"))))
-                .optional();
+                .stream()
+                .findFirst();
     }
 
-    public Map<String, LockedCampaign> lockCampaigns(List<String> campaignIds) {
+    public Map<String, LockedCampaign> lockCampaigns(Deadline deadline, List<String> campaignIds) {
         if (campaignIds.isEmpty()) {
             return Map.of();
         }
-        return jdbc.sql("""
+        return jdbc.query(deadline, """
                         SELECT campaign_id, status, starts_at, ends_at, version
                         FROM campaign
                         WHERE campaign_id IN (:ids)
                         ORDER BY campaign_id
                         FOR SHARE
-                        """)
-                .param("ids", campaignIds)
-                .query((rs, rowNum) -> new LockedCampaign(
+                        """,
+                new MapSqlParameterSource("ids", campaignIds),
+                (rs, rowNum) -> new LockedCampaign(
                         rs.getString("campaign_id"),
                         "ACTIVE".equals(rs.getString("status")),
                         instant(rs, "starts_at"),
                         instant(rs, "ends_at"),
                         rs.getLong("version")))
-                .list()
                 .stream()
                 .collect(Collectors.toMap(LockedCampaign::campaignId, Function.identity()));
     }
 
-    public Map<String, LockedCreative> lockCreatives(List<String> creativeIds) {
+    public Map<String, LockedCreative> lockCreatives(Deadline deadline, List<String> creativeIds) {
         if (creativeIds.isEmpty()) {
             return Map.of();
         }
-        return jdbc.sql("""
+        return jdbc.query(deadline, """
                         SELECT creative_id, campaign_id, duration_sec, media_ref, approved, enabled
                         FROM creative
                         WHERE creative_id IN (:ids)
                         ORDER BY creative_id
                         FOR SHARE
-                        """)
-                .param("ids", creativeIds)
-                .query((rs, rowNum) -> new LockedCreative(
+                        """,
+                new MapSqlParameterSource("ids", creativeIds),
+                (rs, rowNum) -> new LockedCreative(
                         rs.getString("creative_id"),
                         rs.getString("campaign_id"),
                         rs.getInt("duration_sec"),
                         rs.getString("media_ref"),
                         rs.getBoolean("approved"),
                         rs.getBoolean("enabled")))
-                .list()
                 .stream()
                 .collect(Collectors.toMap(LockedCreative::creativeId, Function.identity()));
     }
 
     /** @return 같은 세션과 광고 구간의 결정이 이미 있으면 거짓 */
-    public boolean insertDecision(Decision decision) {
-        return jdbc.sql("""
+    public boolean insertDecision(Deadline deadline, Decision decision) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("decisionId", decision.decisionId())
+                .addValue("sessionId", decision.sessionId())
+                .addValue("breakId", decision.breakId())
+                .addValue("fingerprint", decision.fingerprint())
+                .addValue("outcome", decision.outcome().name())
+                .addValue("reason", decision.reason())
+                .addValue("decidedAt", timestamp(decision.decidedAt()))
+                .addValue("playUntil", timestamp(decision.playUntil()))
+                .addValue("receiveUntil", timestamp(decision.receiveUntil()))
+                .addValue("remainingSec", decision.remainingSec())
+                .addValue("fallback", decision.fallback() == null ? null : decision.fallback().name())
+                .addValue("signingKeyId", decision.signingKeyId());
+        return jdbc.update(deadline, """
                         INSERT INTO ad_decision (decision_id, session_id, break_id, fingerprint, outcome, reason,
                             decided_at, play_until, receive_until, remaining_sec, fallback, signing_key_id)
                         VALUES (:decisionId, :sessionId, :breakId, :fingerprint, :outcome, :reason,
                             :decidedAt, :playUntil, :receiveUntil, :remainingSec, :fallback, :signingKeyId)
                         ON CONFLICT (session_id, break_id) DO NOTHING
-                        """)
-                .param("decisionId", decision.decisionId())
-                .param("sessionId", decision.sessionId())
-                .param("breakId", decision.breakId())
-                .param("fingerprint", decision.fingerprint())
-                .param("outcome", decision.outcome().name())
-                .param("reason", decision.reason())
-                .param("decidedAt", timestamp(decision.decidedAt()))
-                .param("playUntil", timestamp(decision.playUntil()))
-                .param("receiveUntil", timestamp(decision.receiveUntil()))
-                .param("remainingSec", decision.remainingSec())
-                .param("fallback", decision.fallback() == null ? null : decision.fallback().name())
-                .param("signingKeyId", decision.signingKeyId())
-                .update() == 1;
+                        """,
+                params) == 1;
     }
 
     /** 광고 수와 상관없이 SQL 한 번으로 저장한다. */
-    public void insertAds(String decisionId, List<DecidedAd> ads) {
+    public void insertAds(Deadline deadline, String decisionId, List<DecidedAd> ads) {
         if (ads.isEmpty()) {
             return;
         }
-        List<Object> params = new ArrayList<>();
-        for (DecidedAd ad : ads) {
-            Collections.addAll(params, ad.impressionId(), decisionId, ad.slotIndex(), ad.source().name(),
-                    ad.campaignRef(), ad.creativeRef(), ad.cpmKrw(), CURRENCY, BILLING_POLICY, ad.mediaRef(),
-                    ad.durationSec());
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("decisionId", decisionId)
+                .addValue("currency", CURRENCY)
+                .addValue("billingPolicy", BILLING_POLICY);
+        for (int i = 0; i < ads.size(); i++) {
+            DecidedAd ad = ads.get(i);
+            params.addValue("impressionId" + i, ad.impressionId())
+                    .addValue("slotIndex" + i, ad.slotIndex())
+                    .addValue("source" + i, ad.source().name())
+                    .addValue("campaignRef" + i, ad.campaignRef())
+                    .addValue("creativeRef" + i, ad.creativeRef())
+                    .addValue("cpmKrw" + i, ad.cpmKrw())
+                    .addValue("mediaRef" + i, ad.mediaRef())
+                    .addValue("durationSec" + i, ad.durationSec());
         }
-        String rows = String.join(", ", Collections.nCopies(ads.size(), "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
-        jdbc.sql("""
+        String rows = IntStream.range(0, ads.size())
+                .mapToObj(i -> ("(:impressionId%1$s, :decisionId, :slotIndex%1$s, :source%1$s, :campaignRef%1$s, "
+                        + ":creativeRef%1$s, :cpmKrw%1$s, :currency, :billingPolicy, :mediaRef%1$s, :durationSec%1$s)")
+                        .formatted(i))
+                .collect(Collectors.joining(", "));
+        jdbc.update(deadline, """
                         INSERT INTO served_ad (impression_id, decision_id, slot_index, source, campaign_ref,
                             creative_ref, cpm_krw, currency, billing_policy, media_ref, duration_sec)
-                        VALUES\s""" + rows)
-                .params(params)
-                .update();
+                        VALUES\s""" + rows,
+                params);
     }
 
     private static Decision withAds(Decision decision, List<DecidedAd> ads) {

@@ -67,7 +67,7 @@ class AdMetricsFailureTest {
 
         assertThat(registry.find("adlab.decision").timers()).hasSize(20).allMatch(timer -> timer.count() == 0);
         assertThat(registry.find("adlab.decision").tags("outcome", "FILLED").timers()).hasSize(1);
-        assertThat(registry.find("adlab.dsp.call").timers()).hasSize(7);
+        assertThat(registry.find("adlab.dsp.call").timers()).hasSize(8);
         assertThat(registry.find("adlab.dsp.inflight").summaries()).hasSize(1);
         assertThat(registry.find("adlab.event.intake").timers()).hasSize(5);
         assertThat(registry.find("adlab.event.processed").counters()).hasSize(7);

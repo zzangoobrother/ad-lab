@@ -89,7 +89,7 @@ class DspMetricsTest {
 
         assertThat(count("bulkhead")).isOne();
         answer(500, "");
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 200; i++) {
             single.bid(request(), LONG);
         }
         assertThat(count("circuit_open")).isPositive();
@@ -131,7 +131,22 @@ class DspMetricsTest {
         client.bid(request(), Duration.ZERO);
 
         assertThat(dsp.calls).hasValue(0);
-        assertThat(count("timeout")).isOne();
+        assertThat(count("no_time")).isOne();
+        assertThat(count("timeout")).isZero();
+        assertThat(inflight().count()).isZero();
+    }
+
+    @Test
+    @DisplayName("남은 시간이 최소 예산보다 적으면 timeout이 아니라 no_time이고 동시 호출 수 표본에 넣지 않는다")
+    void recordsNoTime() {
+        DspClient client = new DspClient(new DspProperties(dsp.baseUrl(), "mock-dsp", List.of("media.example"),
+                40, true, LONG, Duration.ofMillis(85), Duration.ofMillis(50), LONG), new AdMetrics(registry));
+
+        client.bid(request(), Duration.ofMillis(30));
+
+        assertThat(dsp.calls).hasValue(0);
+        assertThat(count("no_time")).isOne();
+        assertThat(count("timeout")).isZero();
         assertThat(inflight().count()).isZero();
     }
 
@@ -139,7 +154,7 @@ class DspMetricsTest {
     @DisplayName("요청을 만들 수 없어 보내지 못한 호출도 표본에 넣지 않는다")
     void ignoresCallsThatCannotBeBuilt() {
         DspClient broken = new DspClient(new DspProperties("ftp://nowhere", "mock-dsp", List.of("media.example"),
-                40, true, LONG, Duration.ofMillis(85), LONG), new AdMetrics(registry));
+                40, true, LONG, Duration.ofMillis(85), Duration.ZERO, LONG), new AdMetrics(registry));
 
         broken.bid(request(), LONG);
 

@@ -22,7 +22,7 @@ public sealed interface BidResult {
     record Invalid(String reason) implements BidResult {
     }
 
-    /** 우리 쪽에서 호출하지 않았다. reason은 bulkhead 또는 circuit_open. */
+    /** 우리 쪽에서 호출하지 않았다. reason은 bulkhead, circuit_open, no_time 중 하나. */
     record Rejected(String reason) implements BidResult {
     }
 }

@@ -3,8 +3,10 @@ package com.adlab.serving.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.adlab.serving.domain.Placement;
+import com.adlab.shared.Deadline;
 import com.adlab.support.Fixtures;
 import com.adlab.support.IntegrationTest;
+import java.time.Duration;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +31,7 @@ class PlacementRepositoryTest {
         fixtures.placement("pl-1", "LIVE", 2, 60, "SLATE");
         jdbc.sql("UPDATE placement SET device_types = '{CTV,MOBILE}' WHERE placement_id = 'pl-1'").update();
 
-        assertThat(repository.find("pl-1")).contains(new Placement(
+        assertThat(repository.find(deadline(), "pl-1")).contains(new Placement(
                 "pl-1", Placement.ContentType.LIVE, Set.of("CTV", "MOBILE"), 2, 60, Placement.Fallback.SLATE));
     }
 
@@ -39,12 +41,16 @@ class PlacementRepositoryTest {
         fixtures.placement("pl-1", "LIVE", 2, 60, "SLATE");
         jdbc.sql("UPDATE placement SET device_types = '{CTV,CTV}' WHERE placement_id = 'pl-1'").update();
 
-        assertThat(repository.find("pl-1").orElseThrow().deviceTypes()).containsExactly("CTV");
+        assertThat(repository.find(deadline(), "pl-1").orElseThrow().deviceTypes()).containsExactly("CTV");
     }
 
     @Test
     @DisplayName("없는 지면은 빈 값이다")
     void returnsEmptyForUnknownPlacement() {
-        assertThat(repository.find("pl-none")).isEmpty();
+        assertThat(repository.find(deadline(), "pl-none")).isEmpty();
+    }
+
+    private static Deadline deadline() {
+        return Deadline.after(Duration.ofSeconds(5));
     }
 }

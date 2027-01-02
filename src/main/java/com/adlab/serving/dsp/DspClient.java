@@ -105,8 +105,8 @@ public class DspClient {
         this.concurrency = new Semaphore(properties.maxConcurrent());
         this.circuitBreaker = CircuitBreaker.of("dsp", CircuitBreakerConfig.custom()
                 .slidingWindowType(SlidingWindowType.COUNT_BASED)
-                .slidingWindowSize(50)
-                .minimumNumberOfCalls(20)
+                .slidingWindowSize(200)
+                .minimumNumberOfCalls(200)
                 .failureRateThreshold(50)
                 .waitDurationInOpenState(properties.openStateDuration())
                 .permittedNumberOfCallsInHalfOpenState(3)
@@ -123,6 +123,7 @@ public class DspClient {
 
     /**
      * 마감 시각까지 본문 수신과 응답 검증을 마치지 못하면 Timeout이다. 마감은 {@link #nanoTime()} 기준이다.
+     * 보내기 직전에 남은 시간이 없거나 최소 예산보다 적으면 보내지 않고 Rejected(no_time)다.
      * 요청의 tmax는 보내기 직전의 남은 시간으로 바꿔 보낸다.
      */
     BidResult bidBy(BidRequest request, long deadline) {
@@ -205,7 +206,7 @@ public class DspClient {
         try {
             long remaining = deadline - nanoTime();
             if (remaining <= 0) {
-                return new Outcome(new BidResult.Timeout(), false);
+                return noTime();
             }
             BidRequest timed = new BidRequest(request.id(), request.imp(),
                     Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining)), request.cur());
@@ -213,8 +214,10 @@ public class DspClient {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(timed)))
                     .build();
-            if (expired(deadline)) {
-                return new Outcome(new BidResult.Timeout(), false);
+            // 앱이 늦어 DSP가 답할 시간이 없는 호출은 보내지 않는다. 보내면 우리 지연이 DSP 실패로 쌓인다
+            long left = deadline - nanoTime();
+            if (left <= 0 || left < properties.minBudget().toNanos()) {
+                return noTime();
             }
             // 여기부터가 실제 호출이다. 격리를 꺼도 비교할 수 있게 동시 호출 상한과 따로 센다
             sample.calls = inflight.incrementAndGet();
@@ -254,6 +257,11 @@ public class DspClient {
                 }
             }
         }
+    }
+
+    /** 보내지 않았으므로 서킷 표본에 넣지 않는다. */
+    private static Outcome noTime() {
+        return new Outcome(new BidResult.Rejected("no_time"), false);
     }
 
     private static Outcome counted(BidResult result) {
