@@ -1,0 +1,1191 @@
+{
+  "smoke": false,
+  "fingerprint": "1f672ba4a0fd1166e8432c7478effb9690adb81d02f36775952c52dd0e5a1dbf",
+  "conditions": {
+    "delay-1000": {
+      "after": {
+        "whole": {
+          "p50 ms": {
+            "median": 5.103,
+            "min": 4.892,
+            "max": 5.113,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 79.644,
+            "min": 79.554,
+            "max": 100.766,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 206.031,
+            "min": 204.596,
+            "max": 209.632,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.026466666666666666,
+            "min": 0.02309923002566581,
+            "max": 0.03843333333333333,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 5.024,
+            "min": 4.867,
+            "max": 5.026,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 11.532,
+            "min": 11.509,
+            "max": 14.906,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 74.791,
+            "min": 39.275,
+            "max": 195.321,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.009614020150418618,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 189,
+          "min": 155,
+          "max": 193,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 243.872802734375,
+          "min": 236.426025390625,
+          "max": 256.7470703125,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 2,
+          "min": 1,
+          "max": 2,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.08513333333333328,
+          "min": 0.06043131895603482,
+          "max": 0.11893333333333334,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 8,
+          "min": 4,
+          "max": 9,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": {
+          "whole": false,
+          "excluding_stalls": false
+        },
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 2.6467%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 2.3099%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.9614%"
+              ]
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 3.8433%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          }
+        ],
+        "invalid_reasons": [
+          "2회: 본 부하 첫 1초에 네트워크 멈춤이 겹쳤습니다"
+        ],
+        "earlier_valid_failures": 0
+      },
+      "before": {
+        "whole": {
+          "p50 ms": {
+            "median": 14.446,
+            "min": 13.86,
+            "max": 17.874,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 200.876,
+            "min": 182.863,
+            "max": 212.102,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 220.851,
+            "min": 217.164,
+            "max": 229.111,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.052564914502849905,
+            "min": 0.042666666666666665,
+            "max": 0.06729775674144195,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 13.752,
+            "min": 12.378,
+            "max": 13.785,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 142.142,
+            "min": 136.879,
+            "max": 194.432,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 198.944,
+            "min": 159.128,
+            "max": 214.382,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.004311747478034494,
+            "min": 0.0,
+            "max": 0.036268142943326594,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 69,
+          "min": 57,
+          "max": 70,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 120.73486328125,
+          "min": 108.0361328125,
+          "max": 122.633056640625,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 3,
+          "min": 1,
+          "max": 3,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.17796666666666672,
+          "min": 0.060731308956368135,
+          "max": 0.18056064797840077,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 73,
+          "min": 9,
+          "max": 135,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": null,
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 5.2565%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 3.6268%"
+              ]
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 4.2667%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 6.7298%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.4312%"
+              ]
+            }
+          }
+        ],
+        "invalid_reasons": [],
+        "earlier_valid_failures": 0
+      }
+    },
+    "delay-500": {
+      "after": {
+        "whole": {
+          "p50 ms": {
+            "median": 3.659,
+            "min": 3.62,
+            "max": 3.681,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 7.138,
+            "min": 6.111,
+            "max": 8.679,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 162.09,
+            "min": 104.328,
+            "max": 203.725,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0001999866675554963,
+            "min": 0.0,
+            "max": 0.0208,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 3.652,
+            "min": 3.62,
+            "max": 3.675,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 5.595,
+            "min": 5.53,
+            "max": 6.111,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 85.2,
+            "min": 84.783,
+            "max": 104.328,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 155,
+          "min": 154,
+          "max": 156,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 328.2529296875,
+          "min": 327.696044921875,
+          "max": 328.88720703125,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.060395973601759856,
+          "min": 0.0,
+          "max": 0.061866666666666625,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 1,
+          "min": 0,
+          "max": 7,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": {
+          "whole": false,
+          "excluding_stalls": true
+        },
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": true,
+              "problems": []
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 2.0800%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": true,
+              "problems": []
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          }
+        ],
+        "invalid_reasons": [],
+        "earlier_valid_failures": 0
+      },
+      "before": {
+        "whole": {
+          "p50 ms": {
+            "median": 6.707,
+            "min": 6.645,
+            "max": 6.733,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 12.488,
+            "min": 12.167,
+            "max": 12.772,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 201.218,
+            "min": 111.281,
+            "max": 201.697,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0148,
+            "min": 0.004799680021331911,
+            "max": 0.01566562229184721,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 6.684,
+            "min": 6.613,
+            "max": 6.733,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 10.495,
+            "min": 9.96,
+            "max": 12.167,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 18.537,
+            "min": 18.093,
+            "max": 111.281,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.004799680021331911,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 76,
+          "min": 75,
+          "max": 78,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 159.2021484375,
+          "min": 155.175048828125,
+          "max": 162.171142578125,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 1,
+          "min": 0,
+          "max": 1,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.060733333333333306,
+          "min": 0.0,
+          "max": 0.06132924471701884,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 1,
+          "min": 1,
+          "max": 3,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": null,
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.4800%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.4800%"
+              ]
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 1.4800%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 1.5666%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          }
+        ],
+        "invalid_reasons": [],
+        "earlier_valid_failures": 0
+      }
+    },
+    "error-500": {
+      "after": {
+        "whole": {
+          "p50 ms": {
+            "median": 3.707,
+            "min": 3.704,
+            "max": 3.803,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 7.523,
+            "min": 7.36,
+            "max": 8.784,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 197.593,
+            "min": 187.825,
+            "max": 203.21,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.009532697820145323,
+            "min": 0.00706619558696087,
+            "max": 0.016932204519698686,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 3.699,
+            "min": 3.694,
+            "max": 3.796,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 5.721,
+            "min": 5.611,
+            "max": 5.874,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 21.447,
+            "min": 19.653,
+            "max": 22.956,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 130,
+          "min": 128,
+          "max": 131,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 291.576904296875,
+          "min": 265.51708984375,
+          "max": 299.410888671875,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.06006266248916736,
+          "min": 0.06006266248916736,
+          "max": 0.060395973601759856,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 14,
+          "min": 13,
+          "max": 16,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": {
+          "whole": false,
+          "excluding_stalls": true
+        },
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.9533%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.7066%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 1.6932%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          }
+        ],
+        "invalid_reasons": [],
+        "earlier_valid_failures": 0
+      },
+      "before": {
+        "whole": {
+          "p50 ms": {
+            "median": 6.771,
+            "min": 6.689,
+            "max": 6.858,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 12.294,
+            "min": 11.701,
+            "max": 45.839,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 200.795,
+            "min": 167.351,
+            "max": 210.888,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.012333333333333333,
+            "min": 0.007,
+            "max": 0.03233333333333333,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 6.767,
+            "min": 6.667,
+            "max": 6.818,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 10.403,
+            "min": 10.33,
+            "max": 12.401,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 17.059,
+            "min": 16.997,
+            "max": 201.48,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.012637557685481008,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 48,
+          "min": 48,
+          "max": 56,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 99.271240234375,
+          "min": 98.26318359375,
+          "max": 100.652099609375,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 1,
+          "min": 1,
+          "max": 1,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.06040000000000001,
+          "min": 0.05926666666666669,
+          "max": 0.061000000000000054,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 2,
+          "min": 1,
+          "max": 5,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": null,
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 0.7000%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 1.2333%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 3.2333%"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "200이 아닌 응답 1.2638%"
+              ]
+            }
+          }
+        ],
+        "invalid_reasons": [
+          "2회: 본 부하 첫 1초에 네트워크 멈춤이 겹쳤습니다"
+        ],
+        "earlier_valid_failures": 0
+      }
+    },
+    "normal-1000": {
+      "after": {
+        "whole": {
+          "p50 ms": {
+            "median": 38.232,
+            "min": 38.045,
+            "max": 38.738,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 198.51,
+            "min": 192.094,
+            "max": 200.678,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 224.153,
+            "min": 221.448,
+            "max": 225.853,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.94160194660178,
+            "min": 0.9350021665944469,
+            "max": 0.9436352121595947,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.04546515116162794,
+            "min": 0.04529849005033165,
+            "max": 0.051731608946368454,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 37.945,
+            "min": 37.745,
+            "max": 38.466,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 51.873,
+            "min": 50.301,
+            "max": 52.105,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 63.795,
+            "min": 63.399,
+            "max": 73.712,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 28315,
+          "min": 28109,
+          "max": 28374,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.12212926235792143,
+          "min": 0.12096263457884737,
+          "max": 0.12429585680477317,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 14,
+          "min": 5,
+          "max": 24,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": {
+          "whole": false,
+          "excluding_stalls": true
+        },
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 93.5002%",
+                "200이 아닌 응답 4.5298%",
+                "p95 198.5ms",
+                "p99 224.2ms"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 94.1602%",
+                "200이 아닌 응답 5.1732%",
+                "p95 200.7ms",
+                "p99 225.9ms"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 94.3635%",
+                "200이 아닌 응답 4.5465%",
+                "p95 192.1ms",
+                "p99 221.4ms"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": true,
+              "problems": []
+            }
+          }
+        ],
+        "invalid_reasons": [],
+        "earlier_valid_failures": 0
+      },
+      "before": {
+        "whole": {
+          "p50 ms": {
+            "median": 60.444,
+            "min": 52.22,
+            "max": 70.486,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 204.333,
+            "min": 202.458,
+            "max": 221.656,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 232.992,
+            "min": 225.769,
+            "max": 242.108,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.2725,
+            "min": 0.19963333333333333,
+            "max": 0.2783,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.09416666666666666,
+            "min": 0.07313333333333333,
+            "max": 0.10126666666666667,
+            "n": 3
+          }
+        },
+        "excluding_stalls": {
+          "p50 ms": {
+            "median": 49.035,
+            "min": 44.7,
+            "max": 51.479,
+            "n": 3
+          },
+          "p95 ms": {
+            "median": 195.216,
+            "min": 191.398,
+            "max": 200.837,
+            "n": 3
+          },
+          "p99 ms": {
+            "median": 202.758,
+            "min": 201.826,
+            "max": 206.625,
+            "n": 3
+          },
+          "FILLED 비율": {
+            "median": 0.3160943474804074,
+            "min": 0.24153089207936765,
+            "max": 0.3291211247003373,
+            "n": 3
+          },
+          "503 비율": {
+            "median": 0.02734311985804162,
+            "min": 0.02657348340173093,
+            "max": 0.05175481770340363,
+            "n": 3
+          }
+        },
+        "DSP 호출 수": {
+          "median": 8695,
+          "min": 6477,
+          "max": 8755,
+          "n": 3
+        },
+        "서킷이 열린 상한 ms": {
+          "median": 792.4609375,
+          "min": 654.780029296875,
+          "max": 801.458984375,
+          "n": 3
+        },
+        "멈춤 횟수": {
+          "median": 3,
+          "min": 2,
+          "max": 3,
+          "n": 3
+        },
+        "뺀 비율": {
+          "median": 0.17346666666666666,
+          "min": 0.11956666666666671,
+          "max": 0.1796333333333333,
+          "n": 3
+        },
+        "커밋 뒤 503 건수": {
+          "median": 227,
+          "min": 193,
+          "max": 309,
+          "n": 3
+        },
+        "valid_rounds": 3,
+        "verdict": null,
+        "rounds": [
+          {
+            "repeat": 1,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 19.9633%",
+                "200이 아닌 응답 7.3133%",
+                "p95 202.5ms",
+                "p99 225.8ms"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 24.1531%",
+                "200이 아닌 응답 2.7343%",
+                "p95 195.2ms",
+                "p99 201.8ms"
+              ]
+            }
+          },
+          {
+            "repeat": 2,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 27.2500%",
+                "200이 아닌 응답 10.1267%",
+                "p95 221.7ms",
+                "p99 242.1ms"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 32.9121%",
+                "200이 아닌 응답 2.6573%",
+                "p95 191.4ms",
+                "p99 202.8ms"
+              ]
+            }
+          },
+          {
+            "repeat": 3,
+            "whole": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 27.8300%",
+                "200이 아닌 응답 9.4167%",
+                "p95 204.3ms",
+                "p99 233.0ms"
+              ]
+            },
+            "excluding_stalls": {
+              "passed": false,
+              "problems": [
+                "FILLED 비율 31.6094%",
+                "200이 아닌 응답 5.1755%",
+                "p95 200.8ms",
+                "p99 206.6ms"
+              ]
+            }
+          }
+        ],
+        "invalid_reasons": [],
+        "earlier_valid_failures": 0
+      }
+    }
+  }
+}

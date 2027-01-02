@@ -74,7 +74,7 @@ echo "$DECISION" | jq
 
 `outcome`이 `FILLED`이고 광고 2개가 온다. `placementId`를 `vod-preroll`, `contentType`을 `VOD`로 바꾸면 두 번째 광고는 가짜 DSP에서 온다(`source`가 `DSP`).
 
-결정 전체의 시간 예산은 200ms다. 앱을 막 띄운 직후에는 예산을 넘겨 503(`retryable: true`)이 되거나, DSP를 처음 부를 때 제때 답을 받지 못해 `PARTIAL`(`reason: DSP_TIMEOUT`)이 될 수 있다. 위 명령을 다시 실행하면 된다(세션 ID가 새로 만들어진다).
+결정 전체의 시간 예산은 200ms다. 앱을 막 띄운 직후에는 예산을 넘겨 503(`retryable: true`)이 되거나, DSP 광고를 얻지 못해 `PARTIAL`이 될 수 있다(처음 부를 때 제때 답을 받지 못하면 `reason: DSP_TIMEOUT`, 남은 시간이 모자라 부르지 않으면 `DSP_REJECTED`). 위 명령을 다시 실행하면 된다(세션 ID가 새로 만들어진다).
 
 요청의 ID는 `[A-Za-z0-9._:-]` 1~64자, `requestedAds`는 1~2, `breakDurationSec`는 1~60, `deviceType`은 `CTV`·`MOBILE`·`WEB`·`TABLET`이다. 본문은 8KiB까지다. 같은 `playbackSessionId`와 `breakId`로 다시 요청하면 저장한 결정을 돌려준다. 내용이 다르면 409 `DECISION_CONFLICT`, 재생 허용 시간이 지났으면 410 `DECISION_EXPIRED`다.
 
@@ -188,11 +188,20 @@ Spring Boot의 방식대로 명령줄 인자(`--adlab.kafka.max-batch=1`)나 환
 | `adlab.dsp.allowed-media-hosts` | `media.example` | VAST의 미디어 URL로 허용하는 호스트 |
 | `adlab.dsp.max-budget` | `80ms` | DSP 호출 시간의 상한 |
 | `adlab.dsp.reserve` | `85ms` | 저장과 응답에 남기는 시간. DSP에는 남은 예산에서 이 값을 뺀 만큼(상한 `max-budget`)만 쓴다 |
-| `adlab.dsp.max-concurrent` | `40` | 동시 호출 상한 |
+| `adlab.dsp.min-budget` | `50ms` | 보내기 직전에 남은 DSP 시간이 이보다 적으면 부르지 않는다 |
+| `adlab.dsp.max-concurrent` | `80` | 동시 호출 상한 |
 | `adlab.dsp.isolation-enabled` | `true` | `false`면 동시 호출 상한과 서킷만 끈다. 시간 제한은 남는다 |
 | `adlab.dsp.open-state-duration` | `5s` | 서킷이 열려 있는 시간 |
 
-서킷은 최근 50건 중 20건 이상이 모였을 때 실패율이 50% 이상이면 열리고, 반쯤 열린 상태에서 3건을 시험한다. 이 값들은 코드에 고정돼 있다.
+서킷은 최근 200건으로 판단한다. 200건이 모이기 전에는 열리지 않으며, 실패율이 50% 이상이면 열리고 반쯤 열린 상태에서 3건을 시험한다. 이 값들은 코드에 고정돼 있다. 요청이 적으면 200건이 모이는 데 오래 걸려 장애를 늦게 알아챈다.
+
+다음 설정이면 **기동에 실패**한다. `base-url`이 비어 있어도 검사한다.
+
+- `min-budget`이 음수다
+- `min-budget`이 `max-budget` 이상이다(DSP를 부를 시간이 나오지 않는다)
+- `reserve` + `min-budget`이 `adlab.serving.budget` 이상이다(위와 같다)
+
+`max-budget`을 50ms 이하로 낮추려면 `min-budget`도 함께 낮춘다.
 
 ### 이벤트와 Kafka
 
@@ -336,7 +345,7 @@ curl -sS -X POST -H "X-Ops-Token: $ADLAB_OPS_TOKEN" -H 'Content-Type: applicatio
 | 지표 (Micrometer 이름) | 태그 | 의미 |
 |---|---|---|
 | `adlab.decision` | `outcome`, `reason` | 광고 결정의 시간과 결과. 실패는 `outcome=error` |
-| `adlab.dsp.call` | `result`: `bid`, `no_bid`, `timeout`, `error`, `invalid`, `bulkhead`, `circuit_open` | DSP 호출의 시간과 결과 |
+| `adlab.dsp.call` | `result`: `bid`, `no_bid`, `timeout`, `error`, `invalid`, `bulkhead`, `circuit_open`, `no_time` | DSP 호출의 시간과 결과 |
 | `adlab.dsp.inflight` | | DSP를 보낼 때의 동시 호출 수 |
 | `adlab.event.intake` | `result`: `accepted`, `unavailable`(503), `overloaded`(429), `rejected`(그 밖의 4xx), `other` | 수락 요청의 시간과 결과 |
 | `adlab.event.processed` | `disposition`: `REPLAYED`, `DUPLICATE`, `QUARANTINED`, `PENDING_MATCH`, `METRIC_ONLY`, `CHARGED`, `BUSINESS_DUPLICATE` | 커밋이 끝난 처리 결과의 건수 |
@@ -426,7 +435,23 @@ docker compose exec -T postgres psql -U adlab -d adlab -c \
 
 503을 받은 이벤트가 토픽에 남았을 수도 있다. 같은 `eventId`로 다시 보내면 중복으로 처리되므로 과금은 늘지 않는다. 429 `INTAKE_OVERLOADED`는 저장 확인을 기다리는 요청이 `max-pending`에 닿은 것이다.
 
-결정의 503이 부하와 함께 늘면 `adlab.decision`의 지연과 `adlab.dsp.call`의 결과를 함께 본다. 측정에서는 1,000 RPS에서 503이 1.1% 나왔고 원인은 확정하지 않았다([M2a](performance/2027-01-core-flow.md#m2a-광고-결정의-처리-한계)).
+결정의 503이 부하와 함께 늘면 `adlab.decision`의 지연과 `adlab.dsp.call`의 결과를 함께 본다. 2027-01-02의 측정에서 정상 DSP, 1,000 RPS의 503은 전체 4.5%였고, 네트워크 멈춤 구간을 빼면 0건이었다([측정](performance/2027-01-decision-throughput.md#정상-dsp-1000-rps)). 로컬 Docker Desktop 환경의 값이다.
+
+### `DSP_REJECTED`가 늘어난다
+
+앱이 DSP를 부르지 않기로 한 결정의 사유다. 원인은 셋이며 `reason`만으로는 알 수 없다. `adlab.dsp.call`의 `result`별 건수가 어느 쪽에서 느는지 본다.
+
+```bash
+curl -sS http://127.0.0.1:8080/actuator/prometheus | grep '^adlab_dsp_call_seconds_count'
+```
+
+| `result` | 원인 | 확인할 것 |
+|---|---|---|
+| `circuit_open` | 서킷이 열려 있다 | 그 전에 늘어난 `timeout`, `error`, `invalid`를 보고 DSP 상태를 확인한다 |
+| `bulkhead` | 동시 호출이 상한(`max-concurrent`)에 닿았다 | DSP 응답 시간(`bid`, `no_bid`, `timeout`의 시간)과 요청량을 본다 |
+| `no_time` | 보내기 직전에 남은 시간이 `min-budget`보다 적다. DSP가 아니라 앱 쪽 지연이다 | `adlab.decision`의 지연, DB 상태와 연결 대기(`db-concurrency`)를 본다. `reserve`, `min-budget` 설정도 확인한다 |
+
+서킷이 열려 있거나 상한에 닿은 동안에는 시간이 모자라도 `circuit_open`이나 `bulkhead`로 센다.
 
 ### 토픽을 다시 만들 때
 

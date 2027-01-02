@@ -28,6 +28,19 @@ Redis는 DB 후보 조회가 병목이라는 측정이 나온 뒤에만 넣는�
 | worker 처리 단위 | V2는 메시지마다 트랜잭션, 50~100건 묶음은 V3 비교 후보 | 한 건씩 → 묶음(최대 200). 실패하면 롤백하고 한 건씩 | 한 건씩 처리하면 SQL 왕복에 시간을 써 1,000 EPS도 따라가지 못했다([계획](../superpowers/plans/2026-12-29-worker-batch.md)) |
 | 부하 목표 | 5k RPS, 30k EPS | 광고 결정 100→500→1,000 RPS, 이벤트 500→1,000→3,000 EPS. 여유가 있으면 더 올린다 | M2 Pro 16GB, Docker CPU 5개·메모리 5.8GB에서 부하 발생기까지 함께 돈다 |
 
+## 측정 뒤에 바꾼 것 (2027-01-02)
+
+1,000 RPS에서 밀린 원인을 진단하고 바꿨다([설계](../superpowers/specs/2027-01-02-decision-throughput-design.md), [측정](../performance/2027-01-decision-throughput.md)). "전" 열의 값은 바뀌었고 "지금" 열이 현재 결정이다.
+
+| 항목 | 전 | 지금 | 이유 |
+|---|---|---|---|
+| SQL의 제한 시간([ADR 0005](../adr/0005-time-budget-and-admission.md)) | 제한을 먼저 따로 보낸 뒤 본 SQL을 실행 | `statement_timeout`, `lock_timeout`을 본 SQL과 한 번에 보낸다 | 결정 1건의 DB 왕복이 많아 DB 자리가 거의 다 찼다 |
+| DSP를 부를 최소 예산([ADR 0005](../adr/0005-time-budget-and-admission.md)) | 남은 몫이 있으면 부름 | 보내기 직전에 50ms(`adlab.dsp.min-budget`)보다 적으면 부르지 않는다. 사유는 `DSP_REJECTED`, 서킷에 세지 않는다 | 앱이 대기한 시간을 DSP의 실패로 셌다 |
+| 서킷 표본([ADR 0006](../adr/0006-isolate-dsp-and-serve-direct-ads.md)) | 최근 50건(최소 20건) | 최근 200건(최소 200건). 실패율 50%, 열림 5초, 시험 3건은 그대로 | 50건은 1,000 RPS에서 0.05초라 짧은 끊김에도 열렸다 |
+| DSP 동시 호출 상한([ADR 0006](../adr/0006-isolate-dsp-and-serve-direct-ads.md)) | 40 | 80 | 1,000 RPS에서 평균 31개가 동시에 나가 여유가 없었다 |
+
+서킷 표본을 늘린 대가로 DSP 장애를 전보다 늦게 알아챈다([나빠진 것](../performance/2027-01-decision-throughput.md#나빠진-것)).
+
 ## 미매칭(PENDING_MATCH)이 생기는 조건
 
 결정을 커밋한 뒤에만 토큰을 주고 worker가 같은 primary DB를 읽으므로, 정상 경로에서는 생기지 않는다. 다음 경우를 위한 방어 경로다.

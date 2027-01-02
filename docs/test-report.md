@@ -6,9 +6,9 @@
 
 | 항목 | 값 |
 |---|---|
-| 자동 테스트 | 503건(앱 487건, mock-dsp 16건). 실패 0, 오류 0, 건너뜀 0 |
-| 실행 | 2027-01-01 15:56\~15:59(KST), 소스만 빈 폴더에 복사해 `./gradlew test`. 그 뒤로는 문서만 바뀐다 |
-| 측정 도구의 파이썬 단위 테스트 | 143건 통과(2027-01-01, `bench/`에서 `python3 -m unittest`) |
+| 자동 테스트 | 521건(앱 505건, mock-dsp 16건). 실패 0, 오류 0, 건너뜀 0 |
+| 실행 | 2027-01-02 전체 실행(`./gradlew test`) |
+| 측정 도구의 파이썬 단위 테스트 | 211건 통과(2027-01-02, `bench/`에서 `python3 -m unittest`) |
 | 일별 마감(원장 100만 건) | 2.55초(3회의 중앙값). 처음 측정에서는 600초 안에 끝나지 않아 고친 뒤 다시 쟀다([측정](performance/2027-01-daily-settlement.md#결론)) |
 
 - 통합 테스트는 Testcontainers의 PostgreSQL과 Kafka를 쓴다.
@@ -59,6 +59,10 @@
 | 커밋 뒤 응답 실패, 커밋 지연 | 503, 재시도하면 저장된 결정 | `DecisionGuardTest.failureAfterCommit`, `DecisionGuardTest.slowCommit` |
 | DSP 무입찰·지연·본문 흘리기·오류·잘못된 응답 | 직접 광고만 내보내고 원인 구분 | `DspFallbackTest.partial`, `DspFallbackTest.noFill`, `DspClientTest.dripTimesOutAndCancels` |
 | DSP 오류가 이어짐, 동시 호출 초과 | 서킷 열림, 상한에서 거절 | `DspFallbackTest.circuitOpens`, `DspClientTest.opensCircuit`, `DspClientTest.bulkhead` |
+| 서킷 경계(최근 200건, 실패율 50%) | 200건이 차기 전에는 열리지 않고, 성공 200건 뒤 실패 99건으로도 열리지 않음 | `DspClientTest.circuitThreshold`, `DspClientTest.circuitSlidingWindow` |
+| 보내기 직전에 남은 시간이 50ms보다 적음 | 부르지 않고 `no_time`, 결정 사유는 `DSP_REJECTED`, 서킷에 세지 않음 | `DspClientTest.skipsBelowMinimum`, `DspClientTest.sendsAtExactMinimum`, `DspClientTest.skipsWithoutIsolation`, `DspMetricsTest.recordsNoTime`, `DspFallbackTest.skipsDspWithoutTime` |
+| DSP를 부를 수 없는 예산 설정 | 기동 실패 | `DspPropertiesTest.rejectsBadMinimum`, `DspBidderTest.rejectsImpossibleBudget` |
+| 제한 시간을 본 SQL과 함께 보냄 | 그 SQL의 실행과 잠금 대기에 제한이 걸리고, 남은 시간이 없으면 보내지 않음. JDBC 실행 호출은 조회 3번, 저장 5번 이하 | `BudgetedSqlTest`, `DecisionRoundTripTest.keepsRoundTripsPerTransaction` |
 | 광고 API의 503·무응답·연결 거절 | 플레이어가 재생을 이어 감 | `PlayerFallbackTest.fallsBackOnUnavailable`, `PlayerFallbackTest.fallsBackOnNoResponse`, `PlayerFallbackTest.fallsBackOnConnectionRefused` |
 | 같은 수신 위치를 두 처리가 동시에 다룸 | 진 쪽의 흔적 없음 | `EventProcessorConcurrencyTest.rollsBackLoserOfSamePosition`, `EventBatchProcessorTest.samePositionConcurrently` |
 | 같은 ID·같은 노출을 역순으로 담은 묶음 둘 | 교착 없이 불변식 유지 | `EventBatchProcessorTest.reversedBatchesConcurrently` |
@@ -85,8 +89,10 @@
 | 항목 | 결과 | 근거 |
 |---|---|---|
 | 수락 방식 | 1,000 EPS까지는 요청 안에서 처리해도 충분했다. 3,000 EPS에서는 그 방식이 계획한 부하를 받지 못했다 | [M1](performance/2027-01-core-flow.md#m1-수락-방식) |
-| 광고 결정 | 750 RPS까지 503 없음(p99 63ms). 1,000 RPS에서 503 1.1%, 약 80%가 DSP를 못 부름 | [M2a](performance/2027-01-core-flow.md#m2a-광고-결정의-처리-한계) |
-| DSP 500ms 지연(500 RPS) | p99는 격리 끔 111ms, 켬 22ms. 503은 양쪽 모두 0% | [M2b](performance/2027-01-core-flow.md#m2b-dsp-장애-격리-500-rps) |
+| 광고 결정(변경 전 첫 측정) | 750 RPS까지 503 없음(p99 63ms). 1,000 RPS에서 503 1.1%, 약 80%가 DSP를 못 부름 | [M2a](performance/2027-01-core-flow.md#m2a-광고-결정의-처리-한계) |
+| 광고 결정 1,000 RPS, 같은 날의 변경 전 → 후 | 전체: 광고를 다 채움 27.3% → 94.2%, 503 9.4% → 4.5%, p99 233 → 224ms(기준 미달). 네트워크 멈춤 제외: 31.6% → 100%, 503 2.7% → 0%, p99 203 → 64ms(기준 통과) | [1,000 RPS](performance/2027-01-decision-throughput.md#정상-dsp-1000-rps) |
+| DSP 장애, 변경 후(500ms 지연 500·1,000 RPS, HTTP 500) | 전체 판정은 세 조건 모두 미통과. 멈춤 제외는 500 RPS의 두 조건이 통과하고 1,000 RPS 지연은 미통과 | [DSP 장애](performance/2027-01-decision-throughput.md#dsp-장애) |
+| DSP 500ms 지연(500 RPS), 상한 40·서킷 50건일 때 | p99는 격리 끔 111ms, 켬 22ms. 503은 양쪽 모두 0% | [M2b](performance/2027-01-core-flow.md#m2b-dsp-장애-격리-500-rps) |
 | 일별 마감 | 원장 10만 건 0.23초, 100만 건 2.55초, 100만 건을 마감한 위의 새 100만 건 3.92초 | [측정](performance/2027-01-daily-settlement.md#측정) |
 | 3,000 EPS를 받는 중의 100만 건 마감 | 5.58초, 누락·중복 0 | [측정](performance/2027-01-daily-settlement.md#측정) |
 | 100만 건 배정 도중 `kill -9` | 다시 마감하면 행 단위 검산 차이 0건, 금액 차이 0(3회) | [강제 종료](performance/2027-01-daily-settlement.md#강제-종료) |
@@ -151,6 +157,21 @@
 - **다시 확인:** `OpsSettlementApiTest.rejectsOtherResponseTypes`
 - 근거: [리뷰 기록](ai-review-log.md)
 
+### 5.8 1,000 RPS에서 DSP를 부르지 못함
+
+- **증상:** 첫 측정의 1,000 RPS에서 DSP가 정상인데도 결정의 약 80%가 DSP를 부르지 못했다.
+- **원인(진단):** DB 자리 16개가 거의 다 찼고, 앱의 대기를 DSP 시간 초과로 셌고, 서킷의 50건 창은 1,000 RPS에서 0.05초였고, 동시 호출 상한 40에 여유가 없었다.
+- **고친 방법:** 제한 시간을 본 SQL과 한 번에 보내고, 남은 시간이 50ms보다 적으면 DSP를 부르지 않고, 서킷 창을 200건으로, 상한을 80으로 늘렸다.
+- **다시 확인:** 위 3장의 테스트와 전후 측정. 전체 값은 여전히 기준에 못 미쳤다.
+- 근거: [1,000 RPS 측정](performance/2027-01-decision-throughput.md)
+
+### 5.9 측정 도구가 앱의 실패를 무효로 뺄 수 있었음
+
+- **증상:** 새 측정 도구에서 부하 중에 앱이 죽은 회차가 불통과가 아니라 무효로 빠질 수 있었다.
+- **고친 방법:** 그런 회차는 값 없는 불통과로 남긴다.
+- **다시 확인:** `bench/test_decide.py`. 마지막 리뷰의 지적 2건은 고친 뒤 다시 리뷰받지 않았다.
+- 근거: [리뷰 기록](ai-review-log.md) "광고 결정 1,000 RPS"
+
 ## 6. 검증하지 않은 것과 한계
 
 **환경**
@@ -158,6 +179,7 @@
 - 운영 환경의 성능은 모른다. 모든 측정은 노트북 한 대의 값이고 본 부하는 30초다. 장시간 안정성은 모른다.
 - 실제 DSP와 연동하지 않았다. 실제 발행자나 플레이어도 아니며 `PlayerSimulator`로 확인했다.
 - 측정은 자동 테스트에 들어 있지 않다. 느려지는 회귀는 자동으로 잡히지 않는다.
+- `DspFallbackTest`는 흔들릴 수 있다. 결정 예산 200ms를 그대로 써서, DSP를 부르기 전 처리가 약 65ms를 넘으면 `DSP_REJECTED`가 되어 실패할 수 있다.
 
 **장애**
 
@@ -173,7 +195,9 @@
 **처리량**
 
 - 중복 없는 적체 20만 건의 처리 속도는 초당 약 2만 3천 건이다. 계속 받을 수 있는 수락 한계는 여전히 모른다.
-- 결정 API가 1,000 RPS에서 목표를 만족하지 못한 원인은 확정하지 않았다.
+- 결정 API의 1,000 RPS는 네트워크 멈춤까지 넣은 전체 값이 기준에 못 미쳤다. Docker Desktop의 멈춤이 왜 생기는지는 밝히지 않았고, 리눅스 서버에서는 재지 않았다.
+- 500ms 지연, 1,000 RPS의 변경 후 2회차에서 멈춤 기록이 없는 구간에 503 271건이 몰린 원인은 확인하지 못했다.
+- 격리를 끈 비교는 새 설정(상한 80, 서킷 200건)으로 다시 재지 않았다.
 - Redis 후보 캐시의 효과는 재지 않았다.
 
 **범위**
@@ -182,4 +206,4 @@
 - 마감의 자동 실행, 격리한 이벤트의 재처리, `ADJUSTMENT`를 쓰는 API는 없다. 운영 토큰이 하나라 누가 확인했는지는 남지 않는다.
 - 원장이 쌓일수록 마감이 느려진다. 이미 마감한 행이 없을 때와 100만 행일 때만 견주었다. 확인하지 않은 미해결 기록이 많으면 느려지며 6만 건까지만 확인했다.
 
-측정의 전체 한계는 [핵심 흐름](performance/2027-01-core-flow.md#한계와-모르는-것)과 [묶음 처리](performance/2026-12-30-worker-batch.md#한계), [일별 정산](performance/2027-01-daily-settlement.md#한계) 문서에 있다.
+측정의 전체 한계는 [핵심 흐름](performance/2027-01-core-flow.md#한계와-모르는-것)과 [묶음 처리](performance/2026-12-30-worker-batch.md#한계), [일별 정산](performance/2027-01-daily-settlement.md#한계), [1,000 RPS 측정](performance/2027-01-decision-throughput.md) 문서에 있다.
